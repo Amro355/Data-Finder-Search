@@ -74,7 +74,7 @@ export default function Home() {
   const handleAddImages = (id: string, newFiles: File[]) => {
     setGroups(prev => prev.map(g => {
       if (g.id === id) {
-        return { ...g, images: [...g.images, ...newFiles].slice(0, 10) };
+        return { ...g, images: [...g.images, ...newFiles].slice(0, 8) };
       }
       return g;
     }));
@@ -160,6 +160,20 @@ export default function Home() {
     if (completedGroups.length === 0) {
       toast({ title: "لا يوجد بيانات للتصدير", variant: "destructive" });
       return;
+    }
+
+    // Check if any image fields still have placeholder text
+    const hasPlaceholders = completedGroups.some(g => {
+      const d = g.data!;
+      const imageFields = [d.image1, d.image2, d.image3, d.image4, d.image5, d.image6, d.image7, d.image8];
+      return imageFields.some(v => v && v.startsWith("[أضف رابط"));
+    });
+    if (hasPlaceholders) {
+      toast({
+        title: "تنبيه: روابط الصور غير مكتملة",
+        description: "بعض أعمدة الصور تحتوي على نصوص بديلة. يجب استبدالها بروابط HTTP فعلية قبل رفع الملف على Trendyol.",
+        variant: "default",
+      });
     }
 
     const exportData = completedGroups.map(group => {

@@ -12,7 +12,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const router: IRouter = Router();
 
 const storage = multer.memoryStorage();
-const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024, files: 10 } });
+const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024, files: 8 } });
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -134,7 +134,7 @@ router.post("/categories", upload.single("file"), async (req, res) => {
   }
 });
 
-router.post("/analyze", upload.array("images", 10), async (req, res) => {
+router.post("/analyze", upload.array("images", 8), async (req, res) => {
   try {
     const files = req.files as Express.Multer.File[] | undefined;
 
