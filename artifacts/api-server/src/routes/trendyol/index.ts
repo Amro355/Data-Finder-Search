@@ -37,6 +37,52 @@ interface Category {
   level6?: string | null;
 }
 
+// Arabic color → 3-letter code for SKU generation
+const COLOR_CODE_MAP: Record<string, string> = {
+  "أبيض": "WHT", "أسود": "BLK", "أحمر": "RED", "أزرق": "BLU",
+  "أخضر": "GRN", "أصفر": "YLW", "وردي": "PNK", "رمادي": "GRY",
+  "برتقالي": "ORG", "البني": "BRN", "بورجوندي": "BRG", "ذهبي اللون": "GLD",
+  "فضي اللون": "SLV", "فيروزي": "TRQ", "كاكي": "KHK", "أرجواني": "PRP",
+  "أزرق داكن": "NVY", "اللون البيج": "BEI", "إيكرو": "ECR",
+  "متعدد الألوان": "MLT", "معدني": "MET",
+};
+
+/**
+ * Generate a unique SKU in the format: BRAND-TYPE-COLOR-XXXX
+ * - BRAND: first 3 uppercase ASCII letters from brandName (or "GEN")
+ * - TYPE:  first 3 uppercase ASCII letters from product title first word (or "PRD")
+ * - COLOR: 3-letter color code from COLOR_CODE_MAP (or "CLR")
+ * - XXXX:  4-digit random number
+ */
+function generateSKU(brand: string | null, title: string | null, color: string | null): string {
+  // Brand part: extract ASCII alpha chars, take first 3 uppercase
+  const brandAscii = (brand ?? "").replace(/[^a-zA-Z]/g, "").toUpperCase().slice(0, 3);
+  const brandPart = brandAscii.length >= 2 ? brandAscii : "GEN";
+
+  // Type part: first word of title that has ASCII letters, take first 3
+  const titleWords = (title ?? "").split(/\s+/);
+  let typePart = "PRD";
+  for (const word of titleWords) {
+    const ascii = word.replace(/[^a-zA-Z]/g, "").toUpperCase().slice(0, 3);
+    if (ascii.length >= 2) { typePart = ascii; break; }
+  }
+  // Fallback: use first 3 digits of any numeric in title
+  if (typePart === "PRD") {
+    const nums = (title ?? "").match(/\d+/);
+    if (nums) typePart = nums[0].slice(0, 3).padStart(3, "0");
+  }
+
+  // Color part: map Arabic color to code, or first 3 ASCII chars of color
+  const colorPart = color
+    ? (COLOR_CODE_MAP[color] ?? (color.replace(/[^a-zA-Z]/g, "").toUpperCase().slice(0, 3) || "CLR"))
+    : "CLR";
+
+  // 4-digit random suffix
+  const rand = String(Math.floor(Math.random() * 9000) + 1000);
+
+  return `${brandPart}-${typePart}-${colorPart}-${rand}`;
+}
+
 // All string fields expected in TrendyolProduct
 const TRENDYOL_FIELDS = [
   "barcode", "modelCode", "brandName", "categoryId", "categoryName",
@@ -73,6 +119,11 @@ function normalizeProductData(raw: Record<string, string | null>): Record<string
   if (out.countryOfOrigin) {
     const code = out.countryOfOrigin.toUpperCase();
     out.countryOfOrigin = /^[A-Z]{2}$/.test(code) ? code : null;
+  }
+
+  // stockCode (SKU): auto-generate if not provided by AI
+  if (!out.stockCode) {
+    out.stockCode = generateSKU(out.brandName, out.title, out.color);
   }
 
   // Reject extra/unexpected keys silently (only known fields pass through)
