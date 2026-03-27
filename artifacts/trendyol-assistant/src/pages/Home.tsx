@@ -225,6 +225,64 @@ export default function Home() {
     });
   };
 
+  const handleExportCsv = () => {
+    const completedGroups = groups.filter(g => g.status === 'done' && g.data);
+    if (completedGroups.length === 0) {
+      toast({ title: "لا يوجد بيانات للتصدير", variant: "destructive" });
+      return;
+    }
+
+    const exportData = completedGroups.map(group => {
+      const d = group.data!;
+      return {
+        "الباركود": d.barcode || "BARCODE_REQUIRED",
+        "رمز الموديل": d.modelCode || "",
+        "علامة المنتج التجارية": d.brandName || "",
+        "معرّف الفئة": d.categoryId || "",
+        "العنوان": d.title || "",
+        "الوصف": d.description || "",
+        "السعر الأصلي": d.originalPrice || "",
+        "سعر البيع (شامل ضريبة القيمة المضافة)": d.salePrice || "",
+        "المخزون": d.stock || "",
+        "رمز المخزون": d.stockCode || "",
+        "نسبة ضريبة القيمة المضافة": d.vatRate || "",
+        "صورة 1": d.image1 || "",
+        "صورة 2": d.image2 || "",
+        "صورة 3": d.image3 || "",
+        "صورة 4": d.image4 || "",
+        "صورة 5": d.image5 || "",
+        "صورة 6": d.image6 || "",
+        "صورة 7": d.image7 || "",
+        "صورة 8": d.image8 || "",
+        "المهلةالسابقةللشحن": d.shippingDeadline || "",
+        "اللون": d.color || "",
+        "بلد المنشأ": d.countryOfOrigin || "",
+        "اسم الشركة المصنعة": d.manufacturerName || "",
+        "ار جي بي": d.rgb || "",
+        "طريقة الاستخدام": d.usageInstructions || "",
+        "المكونات": d.ingredients || "",
+        "لون الويب": d.webColor || "",
+      };
+    });
+
+    const headers = Object.keys(exportData[0]);
+    const escape = (v: string) => `"${String(v).replace(/"/g, '""')}"`;
+    const rows = [
+      headers.map(escape).join(","),
+      ...exportData.map(row => headers.map(h => escape(row[h as keyof typeof row])).join(","))
+    ];
+    const bom = "\uFEFF"; // UTF-8 BOM for Arabic compatibility in Excel
+    const blob = new Blob([bom + rows.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "Trendyol_Products_Export.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+
+    toast({ title: "تم تصدير CSV بنجاح", description: "تم تنزيل ملف CSV بترميز UTF-8." });
+  };
+
   const hasCompleted = groups.some(g => g.status === 'done');
 
   return (
@@ -240,10 +298,16 @@ export default function Home() {
           </div>
           
           {hasCompleted && (
-            <Button onClick={handleExport} className="gap-2 shadow-lg hover:shadow-xl transition-all">
-              <Download className="w-4 h-4" />
-              تصدير Excel
-            </Button>
+            <div className="flex gap-2">
+              <Button onClick={handleExport} className="gap-2 shadow-lg hover:shadow-xl transition-all">
+                <Download className="w-4 h-4" />
+                تصدير Excel
+              </Button>
+              <Button onClick={handleExportCsv} variant="outline" className="gap-2 shadow hover:shadow-md transition-all">
+                <Download className="w-4 h-4" />
+                تصدير CSV
+              </Button>
+            </div>
           )}
         </div>
       </header>

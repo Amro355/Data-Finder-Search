@@ -148,6 +148,8 @@ components:
           type: ["string", "null"]
         level5:
           type: ["string", "null"]
+        level6:
+          type: ["string", "null"]
       required:
         - id
         - name

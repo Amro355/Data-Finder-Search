@@ -97,6 +97,7 @@ router.post("/categories", upload.single("file"), async (req, res) => {
     const l3Col = findCol(["level3", "level 3", "مستوى 3"]);
     const l4Col = findCol(["level4", "level 4", "مستوى 4"]);
     const l5Col = findCol(["level5", "level 5", "مستوى 5"]);
+    const l6Col = findCol(["level6", "level 6", "مستوى 6"]);
 
     const categories: Category[] = [];
 
@@ -107,7 +108,7 @@ router.post("/categories", upload.single("file"), async (req, res) => {
       const id = idCol >= 0 ? String(row[idCol] || "").trim() : String(i);
       if (!id) continue;
 
-      const levelValues = [l1Col, l2Col, l3Col, l4Col, l5Col].map((col) =>
+      const levelValues = [l1Col, l2Col, l3Col, l4Col, l5Col, l6Col].map((col) =>
         col >= 0 && row[col] ? String(row[col]).trim() : null
       );
 
@@ -124,6 +125,7 @@ router.post("/categories", upload.single("file"), async (req, res) => {
         level3: levelValues[2],
         level4: levelValues[3],
         level5: levelValues[4],
+        level6: levelValues[5],
       });
     }
 
@@ -261,9 +263,29 @@ ${countryCodeHints}`;
     }
 
     if (!product.barcode) product.barcode = "BARCODE_REQUIRED";
+
     // Enforce valid VAT rates: only "0" or "15" are accepted by Trendyol
     if (!product.vatRate || !["0", "15"].includes(product.vatRate)) {
       product.vatRate = "0";
+    }
+
+    // Enforce title max 100 characters
+    if (product.title && product.title.length > 100) {
+      product.title = product.title.slice(0, 100);
+    }
+
+    // Enforce color whitelist — clear invalid values
+    if (product.color && !ALLOWED_COLORS.includes(product.color)) {
+      product.color = null;
+    }
+    if (product.webColor && !ALLOWED_COLORS.includes(product.webColor)) {
+      product.webColor = null;
+    }
+
+    // Enforce country of origin: must be exactly 2 uppercase letters
+    if (product.countryOfOrigin) {
+      const trimmed = product.countryOfOrigin.trim().toUpperCase();
+      product.countryOfOrigin = /^[A-Z]{2}$/.test(trimmed) ? trimmed : null;
     }
 
     res.json({ product });
