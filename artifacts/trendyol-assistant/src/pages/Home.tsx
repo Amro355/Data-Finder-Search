@@ -2,16 +2,14 @@ import React, { useState, useEffect } from "react";
 import { v4 as uuidv4 } from "uuid";
 import * as XLSX from "xlsx";
 import { motion, AnimatePresence } from "framer-motion";
-import { 
-  Plus, 
-  Download, 
-  CheckCircle2, 
-  ShoppingBag, 
-  LayoutList,
+import {
+  Plus,
+  Download,
+  ShoppingBag,
   Sparkles,
-  ArrowDown,
   FolderTree,
-  RefreshCw
+  RefreshCw,
+  Loader2,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -26,6 +24,7 @@ export default function Home() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [groups, setGroups] = useState<ProductGroup[]>([]);
   const [customCategoryLoaded, setCustomCategoryLoaded] = useState(false);
+  const [analyzingAll, setAnalyzingAll] = useState(false);
   const { toast } = useToast();
   const analyzeMutation = useAnalyzeProduct();
   const { data: builtinData, isLoading: loadingBuiltin } = useBuiltinCategories();
@@ -57,36 +56,23 @@ export default function Home() {
   };
 
   const handleAddGroup = () => {
-    setGroups(prev => [
-      ...prev,
-      { id: uuidv4(), name: "", images: [], status: 'idle' }
-    ]);
+    setGroups(prev => [...prev, { id: uuidv4(), name: "", images: [], status: 'idle' }]);
   };
 
   const handleRemoveGroup = (id: string) => {
     setGroups(prev => prev.filter(g => g.id !== id));
   };
 
-  const handleUpdateName = (id: string, name: string) => {
-    setGroups(prev => prev.map(g => g.id === id ? { ...g, name } : g));
-  };
-
   const handleAddImages = (id: string, newFiles: File[]) => {
-    setGroups(prev => prev.map(g => {
-      if (g.id === id) {
-        return { ...g, images: [...g.images, ...newFiles].slice(0, 8) };
-      }
-      return g;
-    }));
+    setGroups(prev => prev.map(g =>
+      g.id === id ? { ...g, images: [...g.images, ...newFiles].slice(0, 8) } : g
+    ));
   };
 
   const handleRemoveImage = (id: string, indexToRemove: number) => {
-    setGroups(prev => prev.map(g => {
-      if (g.id === id) {
-        return { ...g, images: g.images.filter((_, i) => i !== indexToRemove) };
-      }
-      return g;
-    }));
+    setGroups(prev => prev.map(g =>
+      g.id === id ? { ...g, images: g.images.filter((_, i) => i !== indexToRemove) } : g
+    ));
   };
 
   const handleUpdateField = (id: string, field: string, value: string) => {
@@ -99,140 +85,63 @@ export default function Home() {
     }));
   };
 
-  const handleAnalyze = async (id: string) => {
+  const analyzeOne = async (id: string) => {
     const group = groups.find(g => g.id === id);
     if (!group || group.images.length === 0) return;
-
-    if (categories.length === 0) {
-      toast({
-        title: "تنبيه",
-        description: "يرجى رفع ملف الفئات أولاً للحصول على دقة مطابقة أفضل.",
-        variant: "default",
-      });
-    }
 
     setGroups(prev => prev.map(g => g.id === id ? { ...g, status: 'analyzing', error: undefined } : g));
 
     try {
       const result = await analyzeMutation.mutateAsync({
         images: group.images,
-        categoriesJson: categories.length > 0 ? JSON.stringify(categories) : undefined
+        categoriesJson: categories.length > 0 ? JSON.stringify(categories) : undefined,
       });
 
       setGroups(prev => prev.map(g => {
-        if (g.id === id) {
-          const data: TrendyolProduct = { ...result.product };
-          if (!data.barcode) data.barcode = "BARCODE_REQUIRED";
-          
-          // Auto-populate image columns with placeholder URLs based on uploaded image count
-          // Trendyol requires remote URLs — user must replace these with actual hosted links
-          const imageKeys: (keyof TrendyolProduct)[] = ['image1','image2','image3','image4','image5','image6','image7','image8'];
-          const uploadedCount = Math.min(g.images.length, 8);
-          imageKeys.forEach((key, i) => {
-            if (i < uploadedCount && !data[key]) {
-              data[key] = `[أضف رابط الصورة ${i + 1}]`;
-            }
-          });
-          
-          return { ...g, status: 'done', data };
-        }
-        return g;
+        if (g.id !== id) return g;
+        const data: TrendyolProduct = { ...result.product };
+        if (!data.barcode) data.barcode = "BARCODE_REQUIRED";
+        const imageKeys: (keyof TrendyolProduct)[] = ['image1','image2','image3','image4','image5','image6','image7','image8'];
+        const uploadedCount = Math.min(g.images.length, 8);
+        imageKeys.forEach((key, i) => {
+          if (i < uploadedCount && !data[key]) data[key] = `[أضف رابط الصورة ${i + 1}]`;
+        });
+        return { ...g, status: 'done', data };
       }));
-
-      toast({
-        title: "اكتمل التحليل",
-        description: `تم تحليل بيانات المنتج بنجاح.`,
-      });
-
     } catch (error) {
-      setGroups(prev => prev.map(g => g.id === id ? { ...g, status: 'error', error: (error as Error).message } : g));
-      toast({
-        title: "فشل التحليل",
-        description: (error as Error).message,
-        variant: "destructive",
-      });
+      setGroups(prev => prev.map(g =>
+        g.id === id ? { ...g, status: 'error', error: (error as Error).message } : g
+      ));
     }
   };
 
-  const handleExport = () => {
-    const completedGroups = groups.filter(g => g.status === 'done' && g.data);
-    
-    if (completedGroups.length === 0) {
-      toast({ title: "لا يوجد بيانات للتصدير", variant: "destructive" });
-      return;
+  const handleAnalyzeAll = async () => {
+    const pending = groups.filter(g => g.images.length > 0 && g.status !== 'done' && g.status !== 'analyzing');
+    if (pending.length === 0) return;
+
+    setAnalyzingAll(true);
+
+    // Mark all as analyzing immediately
+    setGroups(prev => prev.map(g =>
+      pending.find(p => p.id === g.id) ? { ...g, status: 'analyzing', error: undefined } : g
+    ));
+
+    // Run analysis sequentially to avoid overloading the API
+    let done = 0;
+    for (const group of pending) {
+      await analyzeOne(group.id);
+      done++;
     }
 
-    // Check if any image fields still have placeholder text
-    const hasPlaceholders = completedGroups.some(g => {
-      const d = g.data!;
-      const imageFields = [d.image1, d.image2, d.image3, d.image4, d.image5, d.image6, d.image7, d.image8];
-      return imageFields.some(v => v && v.startsWith("[أضف رابط"));
-    });
-    if (hasPlaceholders) {
-      toast({
-        title: "تنبيه: روابط الصور غير مكتملة",
-        description: "بعض أعمدة الصور تحتوي على نصوص بديلة. يجب استبدالها بروابط HTTP فعلية قبل رفع الملف على Trendyol.",
-        variant: "default",
-      });
-    }
-
-    const exportData = completedGroups.map(group => {
-      const d = group.data!;
-      return {
-        "الباركود": d.barcode || "BARCODE_REQUIRED",
-        "رمز الموديل": d.modelCode || "",
-        "علامة المنتج التجارية": d.brandName || "",
-        "معرّف الفئة": d.categoryId || "",
-        "العنوان": d.title || "",
-        "الوصف": d.description || "",
-        "السعر الأصلي": d.originalPrice || "",
-        "سعر البيع (شامل ضريبة القيمة المضافة)": d.salePrice || "",
-        "المخزون": d.stock || "",
-        "رمز المخزون": d.stockCode || "",
-        "نسبة ضريبة القيمة المضافة": d.vatRate || "",
-        "صورة 1": d.image1 || "",
-        "صورة 2": d.image2 || "",
-        "صورة 3": d.image3 || "",
-        "صورة 4": d.image4 || "",
-        "صورة 5": d.image5 || "",
-        "صورة 6": d.image6 || "",
-        "صورة 7": d.image7 || "",
-        "صورة 8": d.image8 || "",
-        "المهلةالسابقةللشحن": d.shippingDeadline || "",
-        "اللون": d.color || "",
-        "بلد المنشأ": d.countryOfOrigin || "",
-        "اسم الشركة المصنعة": d.manufacturerName || "",
-        "ار جي بي": d.rgb || "",
-        "طريقة الاستخدام": d.usageInstructions || "",
-        "المكونات": d.ingredients || "",
-        "لون الويب": d.webColor || ""
-      };
-    });
-
-    const worksheet = XLSX.utils.json_to_sheet(exportData);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Products");
-    
-    // Auto-size columns slightly
-    const wscols = Object.keys(exportData[0]).map(w => ({ wch: Math.max(w.length, 15) }));
-    worksheet['!cols'] = wscols;
-
-    XLSX.writeFile(workbook, "Trendyol_Products_Export.xlsx");
-    
+    setAnalyzingAll(false);
     toast({
-      title: "تم التصدير بنجاح",
-      description: "تم تنزيل ملف Excel جاهز للرفع على Trendyol.",
+      title: "اكتمل التحليل",
+      description: `تم تحليل ${done} منتج بنجاح.`,
     });
   };
 
-  const handleExportCsv = () => {
-    const completedGroups = groups.filter(g => g.status === 'done' && g.data);
-    if (completedGroups.length === 0) {
-      toast({ title: "لا يوجد بيانات للتصدير", variant: "destructive" });
-      return;
-    }
-
-    const exportData = completedGroups.map(group => {
+  const buildExportRows = (completedGroups: ProductGroup[]) =>
+    completedGroups.map(group => {
       const d = group.data!;
       return {
         "الباركود": d.barcode || "BARCODE_REQUIRED",
@@ -265,45 +174,83 @@ export default function Home() {
       };
     });
 
+  const warnPlaceholders = (completedGroups: ProductGroup[]) => {
+    const hasPlaceholders = completedGroups.some(g => {
+      const d = g.data!;
+      return [d.image1,d.image2,d.image3,d.image4,d.image5,d.image6,d.image7,d.image8]
+        .some(v => v && v.startsWith("[أضف رابط"));
+    });
+    if (hasPlaceholders) {
+      toast({
+        title: "تنبيه: روابط الصور غير مكتملة",
+        description: "بعض أعمدة الصور تحتوي على نصوص بديلة. يجب استبدالها بروابط HTTP فعلية قبل رفع الملف على Trendyol.",
+      });
+    }
+  };
+
+  const handleExport = () => {
+    const completedGroups = groups.filter(g => g.status === 'done' && g.data);
+    if (completedGroups.length === 0) {
+      toast({ title: "لا يوجد بيانات للتصدير", variant: "destructive" });
+      return;
+    }
+    warnPlaceholders(completedGroups);
+    const exportData = buildExportRows(completedGroups);
+    const worksheet = XLSX.utils.json_to_sheet(exportData);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Products");
+    worksheet['!cols'] = Object.keys(exportData[0]).map(w => ({ wch: Math.max(w.length, 15) }));
+    XLSX.writeFile(workbook, "Trendyol_Products_Export.xlsx");
+    toast({ title: "تم التصدير بنجاح", description: "تم تنزيل ملف Excel جاهز للرفع على Trendyol." });
+  };
+
+  const handleExportCsv = () => {
+    const completedGroups = groups.filter(g => g.status === 'done' && g.data);
+    if (completedGroups.length === 0) {
+      toast({ title: "لا يوجد بيانات للتصدير", variant: "destructive" });
+      return;
+    }
+    warnPlaceholders(completedGroups);
+    const exportData = buildExportRows(completedGroups);
     const headers = Object.keys(exportData[0]);
     const escape = (v: string) => `"${String(v).replace(/"/g, '""')}"`;
     const rows = [
       headers.map(escape).join(","),
-      ...exportData.map(row => headers.map(h => escape(row[h as keyof typeof row])).join(","))
+      ...exportData.map(row => headers.map(h => escape(row[h as keyof typeof row])).join(",")),
     ];
-    const bom = "\uFEFF"; // UTF-8 BOM for Arabic compatibility in Excel
-    const blob = new Blob([bom + rows.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob(["\uFEFF" + rows.join("\r\n")], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = "Trendyol_Products_Export.csv";
     a.click();
     URL.revokeObjectURL(url);
-
     toast({ title: "تم تصدير CSV بنجاح", description: "تم تنزيل ملف CSV بترميز UTF-8." });
   };
 
   const hasCompleted = groups.some(g => g.status === 'done');
+  const hasReadyToAnalyze = groups.some(g => g.images.length > 0 && g.status !== 'done' && g.status !== 'analyzing');
+  const anyAnalyzing = groups.some(g => g.status === 'analyzing');
 
   return (
     <div className="min-h-screen bg-background pb-20">
       {/* Header */}
       <header className="bg-white border-b sticky top-0 z-50 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3 text-primary">
+          <div className="flex items-center gap-3">
             <div className="bg-primary/10 p-2 rounded-xl">
-              <ShoppingBag className="w-6 h-6" />
+              <ShoppingBag className="w-6 h-6 text-primary" />
             </div>
-            <h1 className="font-display font-bold text-xl text-foreground">مساعد <span className="text-primary">Trendyol</span></h1>
+            <h1 className="font-display font-bold text-xl">مساعد <span className="text-primary">Trendyol</span></h1>
           </div>
-          
+
           {hasCompleted && (
             <div className="flex gap-2">
               <Button onClick={handleExport} className="gap-2 shadow-lg hover:shadow-xl transition-all">
                 <Download className="w-4 h-4" />
                 تصدير Excel
               </Button>
-              <Button onClick={handleExportCsv} variant="outline" className="gap-2 shadow hover:shadow-md transition-all">
+              <Button onClick={handleExportCsv} variant="outline" className="gap-2">
                 <Download className="w-4 h-4" />
                 تصدير CSV
               </Button>
@@ -312,28 +259,14 @@ export default function Home() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-12">
-        
-        {/* Intro/Instructions */}
-        <section className="text-center max-w-2xl mx-auto space-y-4">
-          <h2 className="text-3xl font-display font-bold">جهّز منتجاتك للرفع بضغطة زر</h2>
-          <p className="text-muted-foreground text-lg">
-            ارفع صور المنتجات، ودع الذكاء الاصطناعي يستخرج المواصفات ويطابقها تلقائياً مع فئات Trendyol لإنشاء ملف Excel جاهز للرفع المباشر.
-          </p>
-        </section>
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
 
-        {/* Step 1: Category Tree */}
-        <section className="space-y-4">
-          <div className="flex items-center gap-3">
-            <span className="flex items-center justify-center w-8 h-8 rounded-full bg-primary text-primary-foreground font-bold font-display">1</span>
-            <h3 className="text-xl font-bold">شجرة الفئات (Category Tree)</h3>
-          </div>
-
-          {/* Built-in category status banner */}
+        {/* Category status */}
+        <section className="space-y-3">
           {loadingBuiltin ? (
-            <div className="flex items-center gap-3 p-4 rounded-2xl bg-muted/50 border text-muted-foreground">
-              <RefreshCw className="w-5 h-5 animate-spin shrink-0" />
-              <span className="text-sm">جارٍ تحميل شجرة الفئات...</span>
+            <div className="flex items-center gap-3 p-4 rounded-2xl bg-muted/50 border text-muted-foreground text-sm">
+              <RefreshCw className="w-4 h-4 animate-spin shrink-0" />
+              جارٍ تحميل شجرة الفئات...
             </div>
           ) : builtinData?.total && builtinData.total > 0 ? (
             <div className={`flex items-center justify-between gap-3 p-4 rounded-2xl border ${customCategoryLoaded ? 'bg-blue-50 border-blue-200' : 'bg-green-50 border-green-200'}`}>
@@ -360,11 +293,10 @@ export default function Home() {
             </div>
           ) : null}
 
-          {/* Optional override upload */}
           <details className="group">
             <summary className="cursor-pointer text-sm text-muted-foreground hover:text-foreground transition-colors select-none list-none flex items-center gap-2 w-fit">
               <span className="border rounded-full w-5 h-5 flex items-center justify-center text-xs group-open:rotate-90 transition-transform">›</span>
-              رفع ملف فئات مخصص (اختياري — يستبدل الافتراضي)
+              رفع ملف فئات مخصص (اختياري)
             </summary>
             <div className="mt-3">
               <CategoryUpload onCategoriesParsed={handleCategoriesParsed} />
@@ -372,73 +304,92 @@ export default function Home() {
           </details>
         </section>
 
-        {/* Step 2: Products */}
-        <section className="space-y-6">
+        {/* Products Grid */}
+        <section className="space-y-5">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <span className="flex items-center justify-center w-8 h-8 rounded-full bg-primary text-primary-foreground font-bold font-display">2</span>
-              <h3 className="text-xl font-bold">إضافة المنتجات وتحليلها</h3>
-            </div>
-            <Button onClick={handleAddGroup} variant="outline" className="gap-2 border-primary text-primary hover:bg-primary/5">
-              <Plus className="w-4 h-4" />
-              منتج جديد
-            </Button>
+            <h2 className="text-lg font-bold">منتجاتك</h2>
+            <span className="text-sm text-muted-foreground">{groups.length} منتج</span>
           </div>
-          
-          {groups.length === 0 ? (
-            <div className="border-2 border-dashed rounded-2xl p-12 flex flex-col items-center justify-center text-center bg-muted/30">
-              <LayoutList className="w-12 h-12 text-muted-foreground/50 mb-4" />
-              <h4 className="text-lg font-bold mb-2">لا توجد منتجات حالياً</h4>
-              <p className="text-muted-foreground mb-6 max-w-md">ابدأ بإضافة منتج جديد، ثم اسحب صوره لتتمكن من تحليلها واستخراج بياناتها.</p>
-              <Button onClick={handleAddGroup} size="lg" className="rounded-full shadow-lg">
-                <Plus className="w-5 h-5 ml-2" />
-                إضافة أول منتج
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            <AnimatePresence>
+              {groups.map((group, index) => (
+                <motion.div
+                  key={group.id}
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.85 }}
+                  transition={{ duration: 0.18 }}
+                >
+                  <ProductGroupCard
+                    group={group}
+                    index={index}
+                    onAddImages={handleAddImages}
+                    onRemoveImage={handleRemoveImage}
+                    onRemoveGroup={handleRemoveGroup}
+                  />
+                </motion.div>
+              ))}
+            </AnimatePresence>
+
+            {/* Add product box */}
+            <motion.button
+              onClick={handleAddGroup}
+              className="rounded-2xl border-2 border-dashed border-muted-foreground/25 flex flex-col items-center justify-center gap-2 text-muted-foreground hover:border-primary hover:text-primary hover:bg-primary/5 transition-all"
+              style={{ minHeight: 220 }}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+            >
+              <div className="w-12 h-12 rounded-full border-2 border-dashed border-current flex items-center justify-center">
+                <Plus className="w-6 h-6" />
+              </div>
+              <span className="text-sm font-medium">منتج جديد</span>
+            </motion.button>
+          </div>
+
+          {/* Analyze All button */}
+          {(hasReadyToAnalyze || anyAnalyzing) && (
+            <div className="flex justify-center pt-2">
+              <Button
+                size="lg"
+                onClick={handleAnalyzeAll}
+                disabled={analyzingAll || anyAnalyzing || !hasReadyToAnalyze}
+                className="rounded-full px-10 h-12 text-base shadow-xl shadow-primary/20 hover:-translate-y-0.5 transition-all gap-3"
+              >
+                {analyzingAll || anyAnalyzing ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    جاري تحليل المنتجات...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-5 h-5" />
+                    تحليل جميع المنتجات بالذكاء الاصطناعي
+                  </>
+                )}
               </Button>
-            </div>
-          ) : (
-            <div className="space-y-6">
-              <AnimatePresence>
-                {groups.map((group, index) => (
-                  <motion.div
-                    key={group.id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.95 }}
-                    transition={{ duration: 0.2 }}
-                  >
-                    <ProductGroupCard
-                      group={group}
-                      index={index}
-                      onUpdateName={handleUpdateName}
-                      onAddImages={handleAddImages}
-                      onRemoveImage={handleRemoveImage}
-                      onRemoveGroup={handleRemoveGroup}
-                      onAnalyze={handleAnalyze}
-                    />
-                  </motion.div>
-                ))}
-              </AnimatePresence>
             </div>
           )}
         </section>
 
-        {/* Step 3: Results */}
+        {/* Results */}
         {hasCompleted && (
           <section className="space-y-4">
             <div className="flex items-center gap-3">
-              <span className="flex items-center justify-center w-8 h-8 rounded-full bg-primary text-primary-foreground font-bold font-display">3</span>
+              <span className="flex items-center justify-center w-8 h-8 rounded-full bg-primary text-primary-foreground font-bold font-display text-sm">✓</span>
               <h3 className="text-xl font-bold">المراجعة والتصدير</h3>
             </div>
-            
-            <ResultsTable 
-              groups={groups} 
-              onUpdateField={handleUpdateField} 
-            />
 
-            <div className="flex justify-center pt-8">
-              <Button onClick={handleExport} size="lg" className="rounded-full px-12 h-14 text-lg shadow-xl shadow-primary/20 hover:-translate-y-1 transition-all">
+            <ResultsTable groups={groups} onUpdateField={handleUpdateField} />
+
+            <div className="flex justify-center gap-3 pt-6">
+              <Button onClick={handleExport} size="lg" className="rounded-full px-10 h-12 shadow-xl shadow-primary/20 hover:-translate-y-0.5 transition-all">
                 <Download className="w-5 h-5 ml-2" />
-                تصدير الملف النهائي (Excel)
+                تصدير Excel
+              </Button>
+              <Button onClick={handleExportCsv} size="lg" variant="outline" className="rounded-full px-10 h-12">
+                <Download className="w-5 h-5 ml-2" />
+                تصدير CSV
               </Button>
             </div>
           </section>
