@@ -163,23 +163,31 @@ router.post("/analyze", upload.array("images", 8), async (req, res) => {
       };
     });
 
+    // Build compact categories list (all categories in compact format)
     const categoriesContext =
       categories.length > 0
-        ? `\n\nAvailable categories from the category tree file:\n${categories
-            .slice(0, 200)
+        ? `\n\nقائمة الفئات المتاحة (استخدم المعرّف الأنسب):\n${categories
             .map(
               (c) =>
-                `ID: ${c.id} | ${[c.level1, c.level2, c.level3, c.level4, c.level5]
+                `${c.id}|${[c.level1, c.level2, c.level3, c.level4, c.level5, c.level6]
                   .filter(Boolean)
-                  .join(" > ")}`
+                  .join(">")}` 
             )
             .join("\n")}`
         : "";
 
+    // Country code mapping for common countries
+    const countryCodeHints = `أكواد بلدان المنشأ الشائعة (استخدم الكود الثنائي فقط):
+TR=تركيا، CN=الصين، EG=مصر، US=أمريكا، DE=ألمانيا، FR=فرنسا، GB=بريطانيا،
+IN=الهند، IT=إيطاليا، SA=السعودية، AE=الإمارات، JP=اليابان، KR=كوريا،
+BD=بنغلاديش، PK=باكستان، VN=فيتنام، TH=تايلاند، ID=إندونيسيا، MA=المغرب،
+TN=تونس، DZ=الجزائر، LB=لبنان، JO=الأردن، IR=إيران، ES=إسبانيا، PT=البرتغال`;
+
     const systemPrompt = `أنت محرر بيانات منتجات متخصص في تجهيز بيانات للرفع على منصة Trendyol.
 حلل الصور المرسلة لك واستخرج بيانات المنتج بدقة.
 أجب بـ JSON فقط بدون أي نص إضافي.
-الألوان المسموح بها: ${ALLOWED_COLORS.join("، ")}`;
+الألوان المسموح بها: ${ALLOWED_COLORS.join("، ")}
+${countryCodeHints}`;
 
     const userPrompt = `حلل هذا المنتج من الصور واستخرج البيانات التالية وأجب بـ JSON فقط:
 
@@ -187,7 +195,7 @@ router.post("/analyze", upload.array("images", 8), async (req, res) => {
   "barcode": "BARCODE_REQUIRED إذا لم يظهر الباركود واضحاً، أو الباركود الفعلي إذا ظهر",
   "modelCode": "رمز الموديل من العبوة أو أنشئ واحداً بصيغة BRAND-TYPE-COLOR-001",
   "brandName": "العلامة التجارية إذا ظهرت، أو null",
-  "categoryId": "معرّف الفئة الأنسب من القائمة المتاحة، أو null",
+  "categoryId": "معرّف الفئة الأنسب من القائمة المتاحة (الرقم فقط)، أو null",
   "categoryName": "اسم الفئة المختارة",
   "title": "عنوان المنتج بحد أقصى 100 حرف - وصفي واحترافي بدون كلمات دعائية",
   "description": "وصف تفصيلي يركز على المواصفات فقط بدون كلمات تسويقية",
@@ -195,7 +203,7 @@ router.post("/analyze", upload.array("images", 8), async (req, res) => {
   "salePrice": null,
   "stock": null,
   "stockCode": null,
-  "vatRate": "18",
+  "vatRate": "0",
   "image1": null,
   "image2": null,
   "image3": null,
@@ -206,7 +214,7 @@ router.post("/analyze", upload.array("images", 8), async (req, res) => {
   "image8": null,
   "shippingDeadline": null,
   "color": "اللون من القائمة المسموح بها فقط",
-  "countryOfOrigin": "بلد المنشأ إذا ظهر على العبوة، أو null",
+  "countryOfOrigin": "كود الدولة ثنائي الحروف فقط (مثل TR أو CN أو EG) إذا ظهر على العبوة، أو null",
   "manufacturerName": "اسم الشركة المصنعة إذا ظهر، أو null",
   "rgb": null,
   "usageInstructions": "طريقة الاستخدام إذا ظهرت، أو null",
@@ -218,6 +226,9 @@ router.post("/analyze", upload.array("images", 8), async (req, res) => {
 قواعد مهمة:
 - العنوان بحد أقصى 100 حرف، وصفي بدون كلمات مثل (أفضل، مذهل، مضمون 100%)
 - اللون يجب أن يكون من هذه القائمة فقط: ${ALLOWED_COLORS.join("، ")}
+- لون الويب يجب أن يكون من نفس القائمة: ${ALLOWED_COLORS.join("، ")}
+- بلد المنشأ يجب أن يكون كوداً ثنائياً (مثل TR، CN، EG) وليس اسماً
+- نسبة ضريبة القيمة المضافة يجب أن تكون "0" أو "15" فقط
 - لا تخترع باركود أو بلد منشأ أو مكونات إذا لم تظهر
 - إذا لم تكن الفئة مؤكدة اختر الأقرب واذكرها في reviewNote${categoriesContext}`;
 
@@ -247,7 +258,10 @@ router.post("/analyze", upload.array("images", 8), async (req, res) => {
     }
 
     if (!product.barcode) product.barcode = "BARCODE_REQUIRED";
-    if (!product.vatRate) product.vatRate = "18";
+    // Enforce valid VAT rates: only "0" or "15" are accepted by Trendyol
+    if (!product.vatRate || !["0", "15"].includes(product.vatRate)) {
+      product.vatRate = "0";
+    }
 
     res.json({ product });
   } catch (err) {
