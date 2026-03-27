@@ -19,7 +19,7 @@ import { CategoryUpload } from "@/components/trendyol/CategoryUpload";
 import { ProductGroupCard } from "@/components/trendyol/ProductGroup";
 import { ResultsTable } from "@/components/trendyol/ResultsTable";
 import { useAnalyzeProduct, useBuiltinCategories } from "@/hooks/use-trendyol";
-import { Category, ProductGroup } from "@/types/trendyol";
+import { Category, ProductGroup, TrendyolProduct } from "@/types/trendyol";
 import { useToast } from "@/hooks/use-toast";
 
 export default function Home() {
@@ -92,7 +92,8 @@ export default function Home() {
   const handleUpdateField = (id: string, field: string, value: string) => {
     setGroups(prev => prev.map(g => {
       if (g.id === id && g.data) {
-        return { ...g, data: { ...g.data, [field]: value } };
+        const updated: TrendyolProduct = { ...g.data, [field as keyof TrendyolProduct]: value };
+        return { ...g, data: updated };
       }
       return g;
     }));
@@ -120,13 +121,18 @@ export default function Home() {
 
       setGroups(prev => prev.map(g => {
         if (g.id === id) {
-          // Pre-fill barcode requirement and mapping images if backend didn't
-          const data = { ...result.product };
+          const data: TrendyolProduct = { ...result.product };
           if (!data.barcode) data.barcode = "BARCODE_REQUIRED";
           
-          // Add local blob URLs as placeholders for images if they don't exist
-          // In reality, Trendyol wants remote URLs. If backend doesn't upload, user will need to upload.
-          // We'll leave them blank or let backend handle if it returns urls.
+          // Auto-populate image columns with placeholder URLs based on uploaded image count
+          // Trendyol requires remote URLs — user must replace these with actual hosted links
+          const imageKeys: (keyof TrendyolProduct)[] = ['image1','image2','image3','image4','image5','image6','image7','image8'];
+          const uploadedCount = Math.min(g.images.length, 8);
+          imageKeys.forEach((key, i) => {
+            if (i < uploadedCount && !data[key]) {
+              data[key] = `[أضف رابط الصورة ${i + 1}]`;
+            }
+          });
           
           return { ...g, status: 'done', data };
         }
@@ -178,9 +184,7 @@ export default function Home() {
         "صورة 6": d.image6 || "",
         "صورة 7": d.image7 || "",
         "صورة 8": d.image8 || "",
-        "صورة 9": d.image9 || "",
-        "صورة 10": d.image10 || "",
-        "المهلةالسابقةللشحن": d.shippingDeadline || "", // Note: No spaces as requested in template exact headers usually
+        "المهلةالسابقةللشحن": d.shippingDeadline || "",
         "اللون": d.color || "",
         "بلد المنشأ": d.countryOfOrigin || "",
         "اسم الشركة المصنعة": d.manufacturerName || "",

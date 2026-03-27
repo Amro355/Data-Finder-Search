@@ -43,8 +43,9 @@ export interface TrendyolProduct {
   ingredients?: string | null;
   webColor?: string | null;
   reviewNote?: string | null;
-  [key: string]: any; // for dynamic indexing
 }
+
+export type TrendyolProductField = keyof TrendyolProduct;
 
 export interface ProductDataResponse {
   product: TrendyolProduct;

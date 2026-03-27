@@ -214,8 +214,6 @@ ${countryCodeHints}`;
   "image6": null,
   "image7": null,
   "image8": null,
-  "image9": null,
-  "image10": null,
   "shippingDeadline": null,
   "color": "اللون من القائمة المسموح بها فقط",
   "countryOfOrigin": "كود الدولة ثنائي الحروف فقط (مثل TR أو CN أو EG) إذا ظهر على العبوة، أو null",

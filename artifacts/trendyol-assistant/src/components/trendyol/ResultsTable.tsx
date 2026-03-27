@@ -1,6 +1,11 @@
 import React from "react";
-import { ProductGroup } from "@/types/trendyol";
+import { ProductGroup, TrendyolProduct } from "@/types/trendyol";
 import { Input } from "@/components/ui/input";
+
+function getField(data: TrendyolProduct | undefined, key: string): string {
+  if (!data) return "";
+  return (data as Record<string, string | null | undefined>)[key] ?? "";
+}
 
 const ALLOWED_COLORS = [
   "أبيض", "أحمر", "أخضر", "أرجواني", "أزرق", "أزرق داكن", "أسود", "أصفر",
@@ -31,9 +36,7 @@ const TRENDYOL_COLUMNS = [
   { key: 'image6', label: 'صورة 6', type: 'text' },
   { key: 'image7', label: 'صورة 7', type: 'text' },
   { key: 'image8', label: 'صورة 8', type: 'text' },
-  { key: 'image9', label: 'صورة 9', type: 'text' },
-  { key: 'image10', label: 'صورة 10', type: 'text' },
-  { key: 'shippingDeadline', label: 'المهلة السابقة للشحن', type: 'text' },
+  { key: 'shippingDeadline', label: 'المهلةالسابقةللشحن', type: 'text' },
   { key: 'color', label: 'اللون', type: 'select', options: ALLOWED_COLORS },
   { key: 'countryOfOrigin', label: 'بلد المنشأ', type: 'text', placeholder: 'كود 2 حروف مثل TR أو CN' },
   { key: 'manufacturerName', label: 'اسم الشركة المصنعة', type: 'text' },
@@ -98,7 +101,7 @@ export function ResultsTable({ groups, onUpdateField }: ResultsTableProps) {
                   {index + 1}
                 </td>
                 {TRENDYOL_COLUMNS.map((col) => {
-                  const value = group.data?.[col.key] || "";
+                  const value = getField(group.data, col.key);
                   const isBarcode = col.key === 'barcode';
 
                   return (
