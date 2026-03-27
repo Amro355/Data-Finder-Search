@@ -29,8 +29,8 @@ export function ProductGroupCard({
 }: ProductGroupProps) {
   
   const onDrop = useCallback((acceptedFiles: File[]) => {
-    // Only keep up to 8 images total
-    const remainingSlots = 8 - group.images.length;
+    // Only keep up to 10 images total
+    const remainingSlots = 10 - group.images.length;
     if (remainingSlots > 0) {
       onAddImages(group.id, acceptedFiles.slice(0, remainingSlots));
     }
@@ -39,7 +39,7 @@ export function ProductGroupCard({
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
     accept: { 'image/*': [] },
-    disabled: group.status === 'analyzing' || group.images.length >= 8
+    disabled: group.status === 'analyzing' || group.images.length >= 10
   });
 
   const getStatusBadge = () => {
@@ -107,7 +107,7 @@ export function ProductGroupCard({
                   </div>
                 ))}
                 
-                {group.images.length < 8 && group.status !== 'analyzing' && (
+                {group.images.length < 10 && group.status !== 'analyzing' && (
                   <div 
                     {...getRootProps()} 
                     className="w-20 h-20 rounded-xl border-2 border-dashed border-muted-foreground/30 flex items-center justify-center cursor-pointer hover:border-primary hover:bg-primary/5 transition-colors"

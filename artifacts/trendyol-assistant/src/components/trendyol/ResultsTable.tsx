@@ -31,6 +31,8 @@ const TRENDYOL_COLUMNS = [
   { key: 'image6', label: 'صورة 6', type: 'text' },
   { key: 'image7', label: 'صورة 7', type: 'text' },
   { key: 'image8', label: 'صورة 8', type: 'text' },
+  { key: 'image9', label: 'صورة 9', type: 'text' },
+  { key: 'image10', label: 'صورة 10', type: 'text' },
   { key: 'shippingDeadline', label: 'المهلة السابقة للشحن', type: 'text' },
   { key: 'color', label: 'اللون', type: 'select', options: ALLOWED_COLORS },
   { key: 'countryOfOrigin', label: 'بلد المنشأ', type: 'text', placeholder: 'كود 2 حروف مثل TR أو CN' },

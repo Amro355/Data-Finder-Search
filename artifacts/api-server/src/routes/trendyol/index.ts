@@ -12,7 +12,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const router: IRouter = Router();
 
 const storage = multer.memoryStorage();
-const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024 } });
+const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024, files: 10 } });
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -133,7 +133,7 @@ router.post("/categories", upload.single("file"), async (req, res) => {
   }
 });
 
-router.post("/analyze", upload.array("images", 8), async (req, res) => {
+router.post("/analyze", upload.array("images", 10), async (req, res) => {
   try {
     const files = req.files as Express.Multer.File[] | undefined;
 
@@ -158,22 +158,24 @@ router.post("/analyze", upload.array("images", 8), async (req, res) => {
         type: "image_url" as const,
         image_url: {
           url: `data:${mimeType};base64,${base64}`,
-          detail: "high" as const,
+          detail: "auto" as const,
         },
       };
     });
 
-    // Build compact categories list (all categories in compact format)
+    // Build compact categories list — cap at 600 to avoid 413 payload limit
+    const MAX_CATS = 600;
     const categoriesContext =
       categories.length > 0
         ? `\n\nقائمة الفئات المتاحة (استخدم المعرّف الأنسب):\n${categories
+            .slice(0, MAX_CATS)
             .map(
               (c) =>
                 `${c.id}|${[c.level1, c.level2, c.level3, c.level4, c.level5, c.level6]
                   .filter(Boolean)
                   .join(">")}` 
             )
-            .join("\n")}`
+            .join("\n")}${categories.length > MAX_CATS ? `\n...و${categories.length - MAX_CATS} فئة أخرى` : ""}`
         : "";
 
     // Country code mapping for common countries
@@ -212,6 +214,8 @@ ${countryCodeHints}`;
   "image6": null,
   "image7": null,
   "image8": null,
+  "image9": null,
+  "image10": null,
   "shippingDeadline": null,
   "color": "اللون من القائمة المسموح بها فقط",
   "countryOfOrigin": "كود الدولة ثنائي الحروف فقط (مثل TR أو CN أو EG) إذا ظهر على العبوة، أو null",

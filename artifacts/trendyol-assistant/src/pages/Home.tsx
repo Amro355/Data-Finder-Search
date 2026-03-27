@@ -74,7 +74,7 @@ export default function Home() {
   const handleAddImages = (id: string, newFiles: File[]) => {
     setGroups(prev => prev.map(g => {
       if (g.id === id) {
-        return { ...g, images: [...g.images, ...newFiles].slice(0, 8) };
+        return { ...g, images: [...g.images, ...newFiles].slice(0, 10) };
       }
       return g;
     }));
@@ -178,6 +178,8 @@ export default function Home() {
         "صورة 6": d.image6 || "",
         "صورة 7": d.image7 || "",
         "صورة 8": d.image8 || "",
+        "صورة 9": d.image9 || "",
+        "صورة 10": d.image10 || "",
         "المهلةالسابقةللشحن": d.shippingDeadline || "", // Note: No spaces as requested in template exact headers usually
         "اللون": d.color || "",
         "بلد المنشأ": d.countryOfOrigin || "",
