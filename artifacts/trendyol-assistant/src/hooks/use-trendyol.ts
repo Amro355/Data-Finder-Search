@@ -1,0 +1,51 @@
+import { useMutation } from "@tanstack/react-query";
+import { CategoriesResponse, ProductDataResponse } from "@/types/trendyol";
+
+// We use native fetch for multipart/form-data instead of generated hooks
+// because swagger/orval generated hooks often struggle with File/Blob arrays properly
+
+export function useParseCategories() {
+  return useMutation<CategoriesResponse, Error, File>({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const res = await fetch("/api/trendyol/categories", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => null);
+        throw new Error(errorData?.error || "Failed to parse categories file");
+      }
+
+      return res.json();
+    },
+  });
+}
+
+export function useAnalyzeProduct() {
+  return useMutation<ProductDataResponse, Error, { images: File[], categoriesJson?: string }>({
+    mutationFn: async ({ images, categoriesJson }) => {
+      const formData = new FormData();
+      images.forEach((img) => formData.append("images", img));
+      
+      if (categoriesJson) {
+        formData.append("categories", categoriesJson);
+      }
+
+      const res = await fetch("/api/trendyol/analyze", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => null);
+        throw new Error(errorData?.error || "Failed to analyze product");
+      }
+
+      return res.json();
+    },
+  });
+}

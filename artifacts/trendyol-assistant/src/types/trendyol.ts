@@ -1,0 +1,62 @@
+export interface Category {
+  id: string;
+  name: string;
+  level1?: string | null;
+  level2?: string | null;
+  level3?: string | null;
+  level4?: string | null;
+  level5?: string | null;
+}
+
+export interface CategoriesResponse {
+  categories: Category[];
+  total: number;
+}
+
+export interface TrendyolProduct {
+  barcode?: string | null;
+  modelCode?: string | null;
+  brandName?: string | null;
+  categoryId?: string | null;
+  categoryName?: string | null;
+  title?: string | null;
+  description?: string | null;
+  originalPrice?: string | null;
+  salePrice?: string | null;
+  stock?: string | null;
+  stockCode?: string | null;
+  vatRate?: string | null;
+  image1?: string | null;
+  image2?: string | null;
+  image3?: string | null;
+  image4?: string | null;
+  image5?: string | null;
+  image6?: string | null;
+  image7?: string | null;
+  image8?: string | null;
+  shippingDeadline?: string | null;
+  color?: string | null;
+  countryOfOrigin?: string | null;
+  manufacturerName?: string | null;
+  rgb?: string | null;
+  usageInstructions?: string | null;
+  ingredients?: string | null;
+  webColor?: string | null;
+  reviewNote?: string | null;
+  [key: string]: any; // for dynamic indexing
+}
+
+export interface ProductDataResponse {
+  product: TrendyolProduct;
+}
+
+export type ProductGroupStatus = 'idle' | 'analyzing' | 'done' | 'error';
+
+export interface ProductGroup {
+  id: string;
+  name: string;
+  images: File[];
+  status: ProductGroupStatus;
+  data?: TrendyolProduct;
+  error?: string;
+}

@@ -1,0 +1,14 @@
+packages:
+  "xlsx": "For exporting the data to Excel format required by Trendyol"
+  "react-dropzone": "For easy and robust drag-and-drop file/image uploading"
+  "framer-motion": "For smooth animations of product groups and UI elements"
+  "lucide-react": "For beautiful UI icons"
+  "clsx": "Utility for constructing className strings conditionally"
+  "tailwind-merge": "Utility function to efficiently merge Tailwind CSS classes"
+  "uuid": "For generating unique IDs for product groups"
+  "@types/uuid": "Types for uuid"
+
+notes:
+  - Frontend built with RTL (Right-to-Left) Arabic support.
+  - Custom file upload hooks use direct fetch() with FormData to properly handle multipart/form-data.
+  - Editable table updates local state before Excel export.

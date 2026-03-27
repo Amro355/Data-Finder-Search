@@ -1,6 +1,5 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
   description: API specification
@@ -10,6 +9,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: trendyol
+    description: Trendyol product data operations
 paths:
   /healthz:
     get:
@@ -24,6 +25,82 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /trendyol/categories:
+    post:
+      operationId: parseCategories
+      tags: [trendyol]
+      summary: Parse category tree from uploaded file
+      description: Parse Excel/CSV category tree file and return list of categories
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+                - file
+      responses:
+        "200":
+          description: Parsed categories
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CategoriesResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /trendyol/analyze:
+    post:
+      operationId: analyzeProduct
+      tags: [trendyol]
+      summary: Analyze product images and generate Trendyol data
+      description: Analyze one or more product images using AI vision and match with category tree to produce Trendyol-ready product data
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                images:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+                categories:
+                  type: string
+                  description: JSON string of categories array for matching
+              required:
+                - images
+      responses:
+        "200":
+          description: Analyzed product data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductDataResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +111,115 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    Category:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        level1:
+          type: ["string", "null"]
+        level2:
+          type: ["string", "null"]
+        level3:
+          type: ["string", "null"]
+        level4:
+          type: ["string", "null"]
+        level5:
+          type: ["string", "null"]
+      required:
+        - id
+        - name
+
+    CategoriesResponse:
+      type: object
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/Category"
+        total:
+          type: integer
+      required:
+        - categories
+        - total
+
+    TrendyolProduct:
+      type: object
+      properties:
+        barcode:
+          type: ["string", "null"]
+        modelCode:
+          type: ["string", "null"]
+        brandName:
+          type: ["string", "null"]
+        categoryId:
+          type: ["string", "null"]
+        categoryName:
+          type: ["string", "null"]
+        title:
+          type: ["string", "null"]
+        description:
+          type: ["string", "null"]
+        originalPrice:
+          type: ["string", "null"]
+        salePrice:
+          type: ["string", "null"]
+        stock:
+          type: ["string", "null"]
+        stockCode:
+          type: ["string", "null"]
+        vatRate:
+          type: ["string", "null"]
+        image1:
+          type: ["string", "null"]
+        image2:
+          type: ["string", "null"]
+        image3:
+          type: ["string", "null"]
+        image4:
+          type: ["string", "null"]
+        image5:
+          type: ["string", "null"]
+        image6:
+          type: ["string", "null"]
+        image7:
+          type: ["string", "null"]
+        image8:
+          type: ["string", "null"]
+        shippingDeadline:
+          type: ["string", "null"]
+        color:
+          type: ["string", "null"]
+        countryOfOrigin:
+          type: ["string", "null"]
+        manufacturerName:
+          type: ["string", "null"]
+        rgb:
+          type: ["string", "null"]
+        usageInstructions:
+          type: ["string", "null"]
+        ingredients:
+          type: ["string", "null"]
+        webColor:
+          type: ["string", "null"]
+        reviewNote:
+          type: ["string", "null"]
+      required: []
+
+    ProductDataResponse:
+      type: object
+      properties:
+        product:
+          $ref: "#/components/schemas/TrendyolProduct"
+      required:
+        - product

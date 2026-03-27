@@ -14,3 +14,72 @@ import * as zod from "zod";
 export const HealthCheckResponse = zod.object({
   status: zod.string(),
 });
+
+/**
+ * Parse Excel/CSV category tree file and return list of categories
+ * @summary Parse category tree from uploaded file
+ */
+export const ParseCategoriesBody = zod.object({
+  file: zod.instanceof(File),
+});
+
+export const ParseCategoriesResponse = zod.object({
+  categories: zod.array(
+    zod.object({
+      id: zod.string(),
+      name: zod.string(),
+      level1: zod.string().nullish(),
+      level2: zod.string().nullish(),
+      level3: zod.string().nullish(),
+      level4: zod.string().nullish(),
+      level5: zod.string().nullish(),
+    }),
+  ),
+  total: zod.number(),
+});
+
+/**
+ * Analyze one or more product images using AI vision and match with category tree to produce Trendyol-ready product data
+ * @summary Analyze product images and generate Trendyol data
+ */
+export const AnalyzeProductBody = zod.object({
+  images: zod.array(zod.instanceof(File)),
+  categories: zod
+    .string()
+    .optional()
+    .describe("JSON string of categories array for matching"),
+});
+
+export const AnalyzeProductResponse = zod.object({
+  product: zod.object({
+    barcode: zod.string().nullish(),
+    modelCode: zod.string().nullish(),
+    brandName: zod.string().nullish(),
+    categoryId: zod.string().nullish(),
+    categoryName: zod.string().nullish(),
+    title: zod.string().nullish(),
+    description: zod.string().nullish(),
+    originalPrice: zod.string().nullish(),
+    salePrice: zod.string().nullish(),
+    stock: zod.string().nullish(),
+    stockCode: zod.string().nullish(),
+    vatRate: zod.string().nullish(),
+    image1: zod.string().nullish(),
+    image2: zod.string().nullish(),
+    image3: zod.string().nullish(),
+    image4: zod.string().nullish(),
+    image5: zod.string().nullish(),
+    image6: zod.string().nullish(),
+    image7: zod.string().nullish(),
+    image8: zod.string().nullish(),
+    shippingDeadline: zod.string().nullish(),
+    color: zod.string().nullish(),
+    countryOfOrigin: zod.string().nullish(),
+    manufacturerName: zod.string().nullish(),
+    rgb: zod.string().nullish(),
+    usageInstructions: zod.string().nullish(),
+    ingredients: zod.string().nullish(),
+    webColor: zod.string().nullish(),
+    reviewNote: zod.string().nullish(),
+  }),
+});

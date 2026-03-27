@@ -5,18 +5,28 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
+  MutationFunction,
   QueryFunction,
   QueryKey,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { HealthStatus } from "./api.schemas";
+import type {
+  AnalyzeProductBody,
+  CategoriesResponse,
+  ErrorResponse,
+  HealthStatus,
+  ParseCategoriesBody,
+  ProductDataResponse,
+} from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
-import type { ErrorType } from "../custom-fetch";
+import type { ErrorType, BodyType } from "../custom-fetch";
 
 type AwaitedInput<T> = PromiseLike<T> | T;
 
@@ -99,3 +109,186 @@ export function useHealthCheck<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * Parse Excel/CSV category tree file and return list of categories
+ * @summary Parse category tree from uploaded file
+ */
+export const getParseCategoriesUrl = () => {
+  return `/api/trendyol/categories`;
+};
+
+export const parseCategories = async (
+  parseCategoriesBody: ParseCategoriesBody,
+  options?: RequestInit,
+): Promise<CategoriesResponse> => {
+  const formData = new FormData();
+  formData.append(`file`, parseCategoriesBody.file);
+
+  return customFetch<CategoriesResponse>(getParseCategoriesUrl(), {
+    ...options,
+    method: "POST",
+    body: formData,
+  });
+};
+
+export const getParseCategoriesMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof parseCategories>>,
+    TError,
+    { data: BodyType<ParseCategoriesBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof parseCategories>>,
+  TError,
+  { data: BodyType<ParseCategoriesBody> },
+  TContext
+> => {
+  const mutationKey = ["parseCategories"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof parseCategories>>,
+    { data: BodyType<ParseCategoriesBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return parseCategories(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ParseCategoriesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof parseCategories>>
+>;
+export type ParseCategoriesMutationBody = BodyType<ParseCategoriesBody>;
+export type ParseCategoriesMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Parse category tree from uploaded file
+ */
+export const useParseCategories = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof parseCategories>>,
+    TError,
+    { data: BodyType<ParseCategoriesBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof parseCategories>>,
+  TError,
+  { data: BodyType<ParseCategoriesBody> },
+  TContext
+> => {
+  return useMutation(getParseCategoriesMutationOptions(options));
+};
+
+/**
+ * Analyze one or more product images using AI vision and match with category tree to produce Trendyol-ready product data
+ * @summary Analyze product images and generate Trendyol data
+ */
+export const getAnalyzeProductUrl = () => {
+  return `/api/trendyol/analyze`;
+};
+
+export const analyzeProduct = async (
+  analyzeProductBody: AnalyzeProductBody,
+  options?: RequestInit,
+): Promise<ProductDataResponse> => {
+  const formData = new FormData();
+  analyzeProductBody.images.forEach((value) =>
+    formData.append(`images`, value),
+  );
+  if (analyzeProductBody.categories !== undefined) {
+    formData.append(`categories`, analyzeProductBody.categories);
+  }
+
+  return customFetch<ProductDataResponse>(getAnalyzeProductUrl(), {
+    ...options,
+    method: "POST",
+    body: formData,
+  });
+};
+
+export const getAnalyzeProductMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof analyzeProduct>>,
+    TError,
+    { data: BodyType<AnalyzeProductBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof analyzeProduct>>,
+  TError,
+  { data: BodyType<AnalyzeProductBody> },
+  TContext
+> => {
+  const mutationKey = ["analyzeProduct"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof analyzeProduct>>,
+    { data: BodyType<AnalyzeProductBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return analyzeProduct(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AnalyzeProductMutationResult = NonNullable<
+  Awaited<ReturnType<typeof analyzeProduct>>
+>;
+export type AnalyzeProductMutationBody = BodyType<AnalyzeProductBody>;
+export type AnalyzeProductMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Analyze product images and generate Trendyol data
+ */
+export const useAnalyzeProduct = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof analyzeProduct>>,
+    TError,
+    { data: BodyType<AnalyzeProductBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof analyzeProduct>>,
+  TError,
+  { data: BodyType<AnalyzeProductBody> },
+  TContext
+> => {
+  return useMutation(getAnalyzeProductMutationOptions(options));
+};

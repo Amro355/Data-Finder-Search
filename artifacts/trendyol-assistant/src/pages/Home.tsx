@@ -1,0 +1,305 @@
+import React, { useState, useEffect } from "react";
+import { v4 as uuidv4 } from "uuid";
+import * as XLSX from "xlsx";
+import { motion, AnimatePresence } from "framer-motion";
+import { 
+  Plus, 
+  Download, 
+  CheckCircle2, 
+  ShoppingBag, 
+  LayoutList,
+  Sparkles,
+  ArrowDown
+} from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { CategoryUpload } from "@/components/trendyol/CategoryUpload";
+import { ProductGroupCard } from "@/components/trendyol/ProductGroup";
+import { ResultsTable } from "@/components/trendyol/ResultsTable";
+import { useAnalyzeProduct } from "@/hooks/use-trendyol";
+import { Category, ProductGroup } from "@/types/trendyol";
+import { useToast } from "@/hooks/use-toast";
+
+export default function Home() {
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [groups, setGroups] = useState<ProductGroup[]>([]);
+  const { toast } = useToast();
+  const analyzeMutation = useAnalyzeProduct();
+
+  // Load from local storage on mount (optional enhancement, skipping for now to keep it simple)
+  
+  const handleCategoriesParsed = (parsedCategories: Category[]) => {
+    setCategories(parsedCategories);
+    toast({
+      title: "تم تحميل الفئات بنجاح",
+      description: `تم قراءة ${parsedCategories.length} فئة من الملف.`,
+    });
+  };
+
+  const handleAddGroup = () => {
+    setGroups(prev => [
+      ...prev,
+      { id: uuidv4(), name: "", images: [], status: 'idle' }
+    ]);
+  };
+
+  const handleRemoveGroup = (id: string) => {
+    setGroups(prev => prev.filter(g => g.id !== id));
+  };
+
+  const handleUpdateName = (id: string, name: string) => {
+    setGroups(prev => prev.map(g => g.id === id ? { ...g, name } : g));
+  };
+
+  const handleAddImages = (id: string, newFiles: File[]) => {
+    setGroups(prev => prev.map(g => {
+      if (g.id === id) {
+        return { ...g, images: [...g.images, ...newFiles].slice(0, 8) };
+      }
+      return g;
+    }));
+  };
+
+  const handleRemoveImage = (id: string, indexToRemove: number) => {
+    setGroups(prev => prev.map(g => {
+      if (g.id === id) {
+        return { ...g, images: g.images.filter((_, i) => i !== indexToRemove) };
+      }
+      return g;
+    }));
+  };
+
+  const handleUpdateField = (id: string, field: string, value: string) => {
+    setGroups(prev => prev.map(g => {
+      if (g.id === id && g.data) {
+        return { ...g, data: { ...g.data, [field]: value } };
+      }
+      return g;
+    }));
+  };
+
+  const handleAnalyze = async (id: string) => {
+    const group = groups.find(g => g.id === id);
+    if (!group || group.images.length === 0) return;
+
+    if (categories.length === 0) {
+      toast({
+        title: "تنبيه",
+        description: "يرجى رفع ملف الفئات أولاً للحصول على دقة مطابقة أفضل.",
+        variant: "default",
+      });
+    }
+
+    setGroups(prev => prev.map(g => g.id === id ? { ...g, status: 'analyzing', error: undefined } : g));
+
+    try {
+      const result = await analyzeMutation.mutateAsync({
+        images: group.images,
+        categoriesJson: categories.length > 0 ? JSON.stringify(categories) : undefined
+      });
+
+      setGroups(prev => prev.map(g => {
+        if (g.id === id) {
+          // Pre-fill barcode requirement and mapping images if backend didn't
+          const data = { ...result.product };
+          if (!data.barcode) data.barcode = "BARCODE_REQUIRED";
+          
+          // Add local blob URLs as placeholders for images if they don't exist
+          // In reality, Trendyol wants remote URLs. If backend doesn't upload, user will need to upload.
+          // We'll leave them blank or let backend handle if it returns urls.
+          
+          return { ...g, status: 'done', data };
+        }
+        return g;
+      }));
+
+      toast({
+        title: "اكتمل التحليل",
+        description: `تم تحليل بيانات المنتج بنجاح.`,
+      });
+
+    } catch (error) {
+      setGroups(prev => prev.map(g => g.id === id ? { ...g, status: 'error', error: (error as Error).message } : g));
+      toast({
+        title: "فشل التحليل",
+        description: (error as Error).message,
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleExport = () => {
+    const completedGroups = groups.filter(g => g.status === 'done' && g.data);
+    
+    if (completedGroups.length === 0) {
+      toast({ title: "لا يوجد بيانات للتصدير", variant: "destructive" });
+      return;
+    }
+
+    const exportData = completedGroups.map(group => {
+      const d = group.data!;
+      return {
+        "الباركود": d.barcode || "BARCODE_REQUIRED",
+        "رمز الموديل": d.modelCode || "",
+        "علامة المنتج التجارية": d.brandName || "",
+        "معرّف الفئة": d.categoryId || "",
+        "العنوان": d.title || "",
+        "الوصف": d.description || "",
+        "السعر الأصلي": d.originalPrice || "",
+        "سعر البيع (شامل ضريبة القيمة المضافة)": d.salePrice || "",
+        "المخزون": d.stock || "",
+        "رمز المخزون": d.stockCode || "",
+        "نسبة ضريبة القيمة المضافة": d.vatRate || "",
+        "صورة 1": d.image1 || "",
+        "صورة 2": d.image2 || "",
+        "صورة 3": d.image3 || "",
+        "صورة 4": d.image4 || "",
+        "صورة 5": d.image5 || "",
+        "صورة 6": d.image6 || "",
+        "صورة 7": d.image7 || "",
+        "صورة 8": d.image8 || "",
+        "المهلةالسابقةللشحن": d.shippingDeadline || "", // Note: No spaces as requested in template exact headers usually
+        "اللون": d.color || "",
+        "بلد المنشأ": d.countryOfOrigin || "",
+        "اسم الشركة المصنعة": d.manufacturerName || "",
+        "ار جي بي": d.rgb || "",
+        "طريقة الاستخدام": d.usageInstructions || "",
+        "المكونات": d.ingredients || "",
+        "لون الويب": d.webColor || ""
+      };
+    });
+
+    const worksheet = XLSX.utils.json_to_sheet(exportData);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Products");
+    
+    // Auto-size columns slightly
+    const wscols = Object.keys(exportData[0]).map(w => ({ wch: Math.max(w.length, 15) }));
+    worksheet['!cols'] = wscols;
+
+    XLSX.writeFile(workbook, "Trendyol_Products_Export.xlsx");
+    
+    toast({
+      title: "تم التصدير بنجاح",
+      description: "تم تنزيل ملف Excel جاهز للرفع على Trendyol.",
+    });
+  };
+
+  const hasCompleted = groups.some(g => g.status === 'done');
+
+  return (
+    <div className="min-h-screen bg-background pb-20">
+      {/* Header */}
+      <header className="bg-white border-b sticky top-0 z-50 shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-3 text-primary">
+            <div className="bg-primary/10 p-2 rounded-xl">
+              <ShoppingBag className="w-6 h-6" />
+            </div>
+            <h1 className="font-display font-bold text-xl text-foreground">مساعد <span className="text-primary">Trendyol</span></h1>
+          </div>
+          
+          {hasCompleted && (
+            <Button onClick={handleExport} className="gap-2 shadow-lg hover:shadow-xl transition-all">
+              <Download className="w-4 h-4" />
+              تصدير Excel
+            </Button>
+          )}
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-12">
+        
+        {/* Intro/Instructions */}
+        <section className="text-center max-w-2xl mx-auto space-y-4">
+          <h2 className="text-3xl font-display font-bold">جهّز منتجاتك للرفع بضغطة زر</h2>
+          <p className="text-muted-foreground text-lg">
+            ارفع صور المنتجات وملف الفئات، ودع الذكاء الاصطناعي يستخرج المواصفات ويطابقها لإنشاء ملف جاهز للرفع المباشر.
+          </p>
+        </section>
+
+        {/* Step 1: Category Tree */}
+        <section className="space-y-4">
+          <div className="flex items-center gap-3">
+            <span className="flex items-center justify-center w-8 h-8 rounded-full bg-primary text-primary-foreground font-bold font-display">1</span>
+            <h3 className="text-xl font-bold">ملف شجرة الفئات (Category Tree)</h3>
+          </div>
+          <CategoryUpload onCategoriesParsed={handleCategoriesParsed} />
+        </section>
+
+        {/* Step 2: Products */}
+        <section className="space-y-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <span className="flex items-center justify-center w-8 h-8 rounded-full bg-primary text-primary-foreground font-bold font-display">2</span>
+              <h3 className="text-xl font-bold">إضافة المنتجات وتحليلها</h3>
+            </div>
+            <Button onClick={handleAddGroup} variant="outline" className="gap-2 border-primary text-primary hover:bg-primary/5">
+              <Plus className="w-4 h-4" />
+              منتج جديد
+            </Button>
+          </div>
+          
+          {groups.length === 0 ? (
+            <div className="border-2 border-dashed rounded-2xl p-12 flex flex-col items-center justify-center text-center bg-muted/30">
+              <LayoutList className="w-12 h-12 text-muted-foreground/50 mb-4" />
+              <h4 className="text-lg font-bold mb-2">لا توجد منتجات حالياً</h4>
+              <p className="text-muted-foreground mb-6 max-w-md">ابدأ بإضافة منتج جديد، ثم اسحب صوره لتتمكن من تحليلها واستخراج بياناتها.</p>
+              <Button onClick={handleAddGroup} size="lg" className="rounded-full shadow-lg">
+                <Plus className="w-5 h-5 ml-2" />
+                إضافة أول منتج
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              <AnimatePresence>
+                {groups.map((group, index) => (
+                  <motion.div
+                    key={group.id}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.95 }}
+                    transition={{ duration: 0.2 }}
+                  >
+                    <ProductGroupCard
+                      group={group}
+                      index={index}
+                      onUpdateName={handleUpdateName}
+                      onAddImages={handleAddImages}
+                      onRemoveImage={handleRemoveImage}
+                      onRemoveGroup={handleRemoveGroup}
+                      onAnalyze={handleAnalyze}
+                    />
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </div>
+          )}
+        </section>
+
+        {/* Step 3: Results */}
+        {hasCompleted && (
+          <section className="space-y-4">
+            <div className="flex items-center gap-3">
+              <span className="flex items-center justify-center w-8 h-8 rounded-full bg-primary text-primary-foreground font-bold font-display">3</span>
+              <h3 className="text-xl font-bold">المراجعة والتصدير</h3>
+            </div>
+            
+            <ResultsTable 
+              groups={groups} 
+              onUpdateField={handleUpdateField} 
+            />
+
+            <div className="flex justify-center pt-8">
+              <Button onClick={handleExport} size="lg" className="rounded-full px-12 h-14 text-lg shadow-xl shadow-primary/20 hover:-translate-y-1 transition-all">
+                <Download className="w-5 h-5 ml-2" />
+                تصدير الملف النهائي (Excel)
+              </Button>
+            </div>
+          </section>
+        )}
+
+      </main>
+    </div>
+  );
+}

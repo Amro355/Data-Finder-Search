@@ -8,3 +8,102 @@
 export interface HealthStatus {
   status: string;
 }
+
+export interface ErrorResponse {
+  error: string;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  /** @nullable */
+  level1?: string | null;
+  /** @nullable */
+  level2?: string | null;
+  /** @nullable */
+  level3?: string | null;
+  /** @nullable */
+  level4?: string | null;
+  /** @nullable */
+  level5?: string | null;
+}
+
+export interface CategoriesResponse {
+  categories: Category[];
+  total: number;
+}
+
+export interface TrendyolProduct {
+  /** @nullable */
+  barcode?: string | null;
+  /** @nullable */
+  modelCode?: string | null;
+  /** @nullable */
+  brandName?: string | null;
+  /** @nullable */
+  categoryId?: string | null;
+  /** @nullable */
+  categoryName?: string | null;
+  /** @nullable */
+  title?: string | null;
+  /** @nullable */
+  description?: string | null;
+  /** @nullable */
+  originalPrice?: string | null;
+  /** @nullable */
+  salePrice?: string | null;
+  /** @nullable */
+  stock?: string | null;
+  /** @nullable */
+  stockCode?: string | null;
+  /** @nullable */
+  vatRate?: string | null;
+  /** @nullable */
+  image1?: string | null;
+  /** @nullable */
+  image2?: string | null;
+  /** @nullable */
+  image3?: string | null;
+  /** @nullable */
+  image4?: string | null;
+  /** @nullable */
+  image5?: string | null;
+  /** @nullable */
+  image6?: string | null;
+  /** @nullable */
+  image7?: string | null;
+  /** @nullable */
+  image8?: string | null;
+  /** @nullable */
+  shippingDeadline?: string | null;
+  /** @nullable */
+  color?: string | null;
+  /** @nullable */
+  countryOfOrigin?: string | null;
+  /** @nullable */
+  manufacturerName?: string | null;
+  /** @nullable */
+  rgb?: string | null;
+  /** @nullable */
+  usageInstructions?: string | null;
+  /** @nullable */
+  ingredients?: string | null;
+  /** @nullable */
+  webColor?: string | null;
+  /** @nullable */
+  reviewNote?: string | null;
+}
+
+export interface ProductDataResponse {
+  product: TrendyolProduct;
+}
+
+export type ParseCategoriesBody = {
+  file: Blob;
+};
+
+export type AnalyzeProductBody = {
+  images: Blob[];
+  /** JSON string of categories array for matching */
+  categories?: string;
+};
