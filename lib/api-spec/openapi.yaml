@@ -27,6 +27,18 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 
   /trendyol/categories:
+    get:
+      operationId: getBuiltinCategories
+      tags: [trendyol]
+      summary: Get built-in Trendyol category tree
+      description: Returns the pre-loaded Trendyol category tree saved on the server
+      responses:
+        "200":
+          description: Built-in categories list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CategoriesResponse"
     post:
       operationId: parseCategories
       tags: [trendyol]
