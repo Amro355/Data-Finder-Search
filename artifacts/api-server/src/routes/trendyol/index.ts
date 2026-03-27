@@ -2,6 +2,12 @@ import { Router, type IRouter } from "express";
 import multer from "multer";
 import * as XLSX from "xlsx";
 import OpenAI from "openai";
+import { createRequire } from "module";
+import { fileURLToPath } from "url";
+import path from "path";
+
+const require = createRequire(import.meta.url);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const router: IRouter = Router();
 
@@ -27,7 +33,32 @@ interface Category {
   level3?: string | null;
   level4?: string | null;
   level5?: string | null;
+  level6?: string | null;
 }
+
+let builtinCategories: Category[] = [];
+function loadCategories() {
+  const candidates = [
+    path.resolve(__dirname, "../data/categories.json"),
+    path.resolve(__dirname, "../../data/categories.json"),
+    path.resolve(process.cwd(), "data/categories.json"),
+  ];
+  for (const p of candidates) {
+    try {
+      const fs = require("fs") as typeof import("fs");
+      const raw = fs.readFileSync(p, "utf-8");
+      return JSON.parse(raw) as Category[];
+    } catch {
+      continue;
+    }
+  }
+  return [] as Category[];
+}
+builtinCategories = loadCategories();
+
+router.get("/categories", (_req, res) => {
+  res.json({ categories: builtinCategories, total: builtinCategories.length });
+});
 
 router.post("/categories", upload.single("file"), async (req, res) => {
   try {

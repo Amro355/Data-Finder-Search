@@ -1,8 +1,20 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { CategoriesResponse, ProductDataResponse } from "@/types/trendyol";
 
 // We use native fetch for multipart/form-data instead of generated hooks
 // because swagger/orval generated hooks often struggle with File/Blob arrays properly
+
+export function useBuiltinCategories() {
+  return useQuery<CategoriesResponse>({
+    queryKey: ["builtin-categories"],
+    queryFn: async () => {
+      const res = await fetch("/api/trendyol/categories");
+      if (!res.ok) throw new Error("Failed to load categories");
+      return res.json();
+    },
+    staleTime: Infinity,
+  });
+}
 
 export function useParseCategories() {
   return useMutation<CategoriesResponse, Error, File>({

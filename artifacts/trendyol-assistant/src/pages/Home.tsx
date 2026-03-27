@@ -9,31 +9,51 @@ import {
   ShoppingBag, 
   LayoutList,
   Sparkles,
-  ArrowDown
+  ArrowDown,
+  FolderTree,
+  RefreshCw
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { CategoryUpload } from "@/components/trendyol/CategoryUpload";
 import { ProductGroupCard } from "@/components/trendyol/ProductGroup";
 import { ResultsTable } from "@/components/trendyol/ResultsTable";
-import { useAnalyzeProduct } from "@/hooks/use-trendyol";
+import { useAnalyzeProduct, useBuiltinCategories } from "@/hooks/use-trendyol";
 import { Category, ProductGroup } from "@/types/trendyol";
 import { useToast } from "@/hooks/use-toast";
 
 export default function Home() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [groups, setGroups] = useState<ProductGroup[]>([]);
+  const [customCategoryLoaded, setCustomCategoryLoaded] = useState(false);
   const { toast } = useToast();
   const analyzeMutation = useAnalyzeProduct();
+  const { data: builtinData, isLoading: loadingBuiltin } = useBuiltinCategories();
 
-  // Load from local storage on mount (optional enhancement, skipping for now to keep it simple)
-  
+  useEffect(() => {
+    if (builtinData?.categories && builtinData.categories.length > 0 && !customCategoryLoaded) {
+      setCategories(builtinData.categories);
+    }
+  }, [builtinData, customCategoryLoaded]);
+
   const handleCategoriesParsed = (parsedCategories: Category[]) => {
     setCategories(parsedCategories);
+    setCustomCategoryLoaded(true);
     toast({
-      title: "تم تحميل الفئات بنجاح",
-      description: `تم قراءة ${parsedCategories.length} فئة من الملف.`,
+      title: "تم تحميل الفئات المخصصة بنجاح",
+      description: `تم قراءة ${parsedCategories.length} فئة من الملف المرفوع.`,
     });
+  };
+
+  const handleRestoreBuiltin = () => {
+    if (builtinData?.categories) {
+      setCategories(builtinData.categories);
+      setCustomCategoryLoaded(false);
+      toast({
+        title: "تمت استعادة الفئات الافتراضية",
+        description: `تم تحميل ${builtinData.categories.length} فئة من الملف المحفوظ.`,
+      });
+    }
   };
 
   const handleAddGroup = () => {
@@ -214,7 +234,7 @@ export default function Home() {
         <section className="text-center max-w-2xl mx-auto space-y-4">
           <h2 className="text-3xl font-display font-bold">جهّز منتجاتك للرفع بضغطة زر</h2>
           <p className="text-muted-foreground text-lg">
-            ارفع صور المنتجات وملف الفئات، ودع الذكاء الاصطناعي يستخرج المواصفات ويطابقها لإنشاء ملف جاهز للرفع المباشر.
+            ارفع صور المنتجات، ودع الذكاء الاصطناعي يستخرج المواصفات ويطابقها تلقائياً مع فئات Trendyol لإنشاء ملف Excel جاهز للرفع المباشر.
           </p>
         </section>
 
@@ -222,9 +242,50 @@ export default function Home() {
         <section className="space-y-4">
           <div className="flex items-center gap-3">
             <span className="flex items-center justify-center w-8 h-8 rounded-full bg-primary text-primary-foreground font-bold font-display">1</span>
-            <h3 className="text-xl font-bold">ملف شجرة الفئات (Category Tree)</h3>
+            <h3 className="text-xl font-bold">شجرة الفئات (Category Tree)</h3>
           </div>
-          <CategoryUpload onCategoriesParsed={handleCategoriesParsed} />
+
+          {/* Built-in category status banner */}
+          {loadingBuiltin ? (
+            <div className="flex items-center gap-3 p-4 rounded-2xl bg-muted/50 border text-muted-foreground">
+              <RefreshCw className="w-5 h-5 animate-spin shrink-0" />
+              <span className="text-sm">جارٍ تحميل شجرة الفئات...</span>
+            </div>
+          ) : builtinData?.total && builtinData.total > 0 ? (
+            <div className={`flex items-center justify-between gap-3 p-4 rounded-2xl border ${customCategoryLoaded ? 'bg-blue-50 border-blue-200' : 'bg-green-50 border-green-200'}`}>
+              <div className="flex items-center gap-3">
+                <div className={`p-2 rounded-xl ${customCategoryLoaded ? 'bg-blue-100' : 'bg-green-100'}`}>
+                  <FolderTree className={`w-5 h-5 ${customCategoryLoaded ? 'text-blue-600' : 'text-green-600'}`} />
+                </div>
+                <div>
+                  <p className={`font-semibold text-sm ${customCategoryLoaded ? 'text-blue-800' : 'text-green-800'}`}>
+                    {customCategoryLoaded ? 'فئات مخصصة محمّلة' : 'فئات Trendyol محمّلة تلقائياً'}
+                  </p>
+                  <p className={`text-xs mt-0.5 ${customCategoryLoaded ? 'text-blue-600' : 'text-green-600'}`}>
+                    {categories.length.toLocaleString("ar-EG")} فئة متاحة للمطابقة
+                    {customCategoryLoaded && ' · من ملفك المرفوع'}
+                  </p>
+                </div>
+              </div>
+              {customCategoryLoaded && (
+                <Button size="sm" variant="outline" className="text-xs gap-1.5 shrink-0" onClick={handleRestoreBuiltin}>
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  استعادة الافتراضية
+                </Button>
+              )}
+            </div>
+          ) : null}
+
+          {/* Optional override upload */}
+          <details className="group">
+            <summary className="cursor-pointer text-sm text-muted-foreground hover:text-foreground transition-colors select-none list-none flex items-center gap-2 w-fit">
+              <span className="border rounded-full w-5 h-5 flex items-center justify-center text-xs group-open:rotate-90 transition-transform">›</span>
+              رفع ملف فئات مخصص (اختياري — يستبدل الافتراضي)
+            </summary>
+            <div className="mt-3">
+              <CategoryUpload onCategoriesParsed={handleCategoriesParsed} />
+            </div>
+          </details>
         </section>
 
         {/* Step 2: Products */}
