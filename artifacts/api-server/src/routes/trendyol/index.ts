@@ -178,6 +178,39 @@ router.post("/categories", upload.single("file"), async (req, res) => {
   }
 });
 
+/**
+ * Stage-1 category pre-filter.
+ * Scores every category in the full tree against a set of Arabic query keywords
+ * using token overlap (Jaccard-like), then returns the top-K highest-scoring entries.
+ * This lets us search the entire 3405-category tree in O(n) without any external service.
+ */
+function preFilterCategories(allCategories: Category[], queryKeywords: string[], topK = 80): Category[] {
+  if (allCategories.length === 0 || queryKeywords.length === 0) return allCategories.slice(0, topK);
+
+  // Tokenise: lower-case, split on whitespace and non-alpha, deduplicate
+  const tokenize = (s: string) => s.toLowerCase().split(/[\s\-/،,_.]+/).filter(Boolean);
+  const queryTokens = new Set(queryKeywords.flatMap(tokenize));
+
+  const scored = allCategories.map((cat) => {
+    const path = [cat.level1, cat.level2, cat.level3, cat.level4, cat.level5, cat.level6, cat.name]
+      .filter(Boolean)
+      .join(" ");
+    const catTokens = tokenize(path);
+    const matches = catTokens.filter((t) => queryTokens.has(t)).length;
+    // Normalise by cat token count to avoid bias toward long hierarchies
+    const score = catTokens.length > 0 ? matches / catTokens.length : 0;
+    return { cat, score, matches };
+  });
+
+  // Sort descending by score then by match count for ties
+  scored.sort((a, b) => b.score - a.score || b.matches - a.matches);
+
+  // Always include at least the top-K entries; if nothing matched, include first topK
+  const nonZero = scored.filter((s) => s.score > 0);
+  const result = (nonZero.length >= topK ? nonZero : scored).slice(0, topK);
+  return result.map((s) => s.cat);
+}
+
 router.post("/analyze", upload.array("images", 8), async (req, res) => {
   try {
     const files = req.files as Express.Multer.File[] | undefined;
@@ -187,12 +220,12 @@ router.post("/analyze", upload.array("images", 8), async (req, res) => {
       return;
     }
 
-    let categories: Category[] = [];
+    let allCategories: Category[] = [];
     if (req.body.categories) {
       try {
-        categories = JSON.parse(req.body.categories);
+        allCategories = JSON.parse(req.body.categories);
       } catch {
-        categories = [];
+        allCategories = [];
       }
     }
 
@@ -208,19 +241,54 @@ router.post("/analyze", upload.array("images", 8), async (req, res) => {
       };
     });
 
-    // Build compact categories list — cap at 600 to avoid 413 payload limit
-    const MAX_CATS = 600;
+    // ── Stage 1: Quick keyword extraction to drive category pre-filter ──────────
+    let categoryKeywords: string[] = [];
+    if (allCategories.length > 0) {
+      const kwResponse = await openai.chat.completions.create({
+        model: "gpt-5.2",
+        max_completion_tokens: 256,
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: 'انظر إلى هذه الصورة وأعطني قائمة من 10 كلمات مفتاحية عربية تصف نوع المنتج ومادته واستخدامه. أجب بـ JSON فقط: {"keywords": ["كلمة1","كلمة2",...]}',
+              },
+              imageContents[0], // Use the first image for keyword extraction
+            ],
+          },
+        ],
+      });
+      try {
+        const kwRaw = (kwResponse.choices[0]?.message?.content ?? "{}").replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
+        const parsed = JSON.parse(kwRaw) as { keywords?: string[] };
+        if (Array.isArray(parsed.keywords)) {
+          categoryKeywords = parsed.keywords.filter((k) => typeof k === "string");
+        }
+      } catch {
+        categoryKeywords = [];
+      }
+    }
+
+    // ── Stage 2: Pre-filter full category tree by keyword overlap ────────────────
+    // This searches ALL categories (e.g. all 3405) and returns the top 80 most relevant
+    const TOP_K = 80;
+    const filteredCategories = allCategories.length > 0
+      ? preFilterCategories(allCategories, categoryKeywords, TOP_K)
+      : [];
+
+    // Build category context from the pre-filtered top-K (not a raw slice)
     const categoriesContext =
-      categories.length > 0
-        ? `\n\nقائمة الفئات المتاحة (استخدم المعرّف الأنسب):\n${categories
-            .slice(0, MAX_CATS)
+      filteredCategories.length > 0
+        ? `\n\nأقرب الفئات المتاحة (استخدم المعرّف الأنسب):\n${filteredCategories
             .map(
               (c) =>
                 `${c.id}|${[c.level1, c.level2, c.level3, c.level4, c.level5, c.level6]
                   .filter(Boolean)
                   .join(">")}` 
             )
-            .join("\n")}${categories.length > MAX_CATS ? `\n...و${categories.length - MAX_CATS} فئة أخرى` : ""}`
+            .join("\n")}`
         : "";
 
     // Country code mapping for common countries
