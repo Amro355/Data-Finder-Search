@@ -37,6 +37,48 @@ interface Category {
   level6?: string | null;
 }
 
+// All string fields expected in TrendyolProduct
+const TRENDYOL_FIELDS = [
+  "barcode", "modelCode", "brandName", "categoryId", "categoryName",
+  "title", "description", "originalPrice", "salePrice", "stock", "stockCode",
+  "vatRate", "image1", "image2", "image3", "image4", "image5", "image6", "image7", "image8",
+  "shippingDeadline", "color", "countryOfOrigin", "manufacturerName",
+  "rgb", "usageInstructions", "ingredients", "webColor", "reviewNote",
+] as const;
+
+/** Validate and normalize the raw AI JSON output into a clean TrendyolProduct-shaped object */
+function normalizeProductData(raw: Record<string, string | null>): Record<string, string | null> {
+  const out: Record<string, string | null> = {};
+
+  // Ensure all expected fields are present (null if missing or wrong type)
+  for (const field of TRENDYOL_FIELDS) {
+    const v = raw[field];
+    out[field] = typeof v === "string" && v.trim() !== "" ? v.trim() : null;
+  }
+
+  // barcode: required fallback
+  if (!out.barcode) out.barcode = "BARCODE_REQUIRED";
+
+  // vatRate: only "0" or "15"
+  if (!out.vatRate || !["0", "15"].includes(out.vatRate)) out.vatRate = "0";
+
+  // title: max 100 characters
+  if (out.title && out.title.length > 100) out.title = out.title.slice(0, 100);
+
+  // color / webColor: must be in ALLOWED_COLORS
+  if (out.color && !ALLOWED_COLORS.includes(out.color)) out.color = null;
+  if (out.webColor && !ALLOWED_COLORS.includes(out.webColor)) out.webColor = null;
+
+  // countryOfOrigin: must be exactly 2 uppercase ASCII letters
+  if (out.countryOfOrigin) {
+    const code = out.countryOfOrigin.toUpperCase();
+    out.countryOfOrigin = /^[A-Z]{2}$/.test(code) ? code : null;
+  }
+
+  // Reject extra/unexpected keys silently (only known fields pass through)
+  return out;
+}
+
 let builtinCategories: Category[] = [];
 function loadCategories() {
   const candidates = [
@@ -262,33 +304,7 @@ ${countryCodeHints}`;
       product = { reviewNote: "Failed to parse AI response: " + content.slice(0, 200) };
     }
 
-    if (!product.barcode) product.barcode = "BARCODE_REQUIRED";
-
-    // Enforce valid VAT rates: only "0" or "15" are accepted by Trendyol
-    if (!product.vatRate || !["0", "15"].includes(product.vatRate)) {
-      product.vatRate = "0";
-    }
-
-    // Enforce title max 100 characters
-    if (product.title && product.title.length > 100) {
-      product.title = product.title.slice(0, 100);
-    }
-
-    // Enforce color whitelist — clear invalid values
-    if (product.color && !ALLOWED_COLORS.includes(product.color)) {
-      product.color = null;
-    }
-    if (product.webColor && !ALLOWED_COLORS.includes(product.webColor)) {
-      product.webColor = null;
-    }
-
-    // Enforce country of origin: must be exactly 2 uppercase letters
-    if (product.countryOfOrigin) {
-      const trimmed = product.countryOfOrigin.trim().toUpperCase();
-      product.countryOfOrigin = /^[A-Z]{2}$/.test(trimmed) ? trimmed : null;
-    }
-
-    res.json({ product });
+    res.json({ product: normalizeProductData(product) });
   } catch (err) {
     req.log.error({ err }, "Error analyzing product");
     res.status(500).json({ error: "Failed to analyze product images" });
