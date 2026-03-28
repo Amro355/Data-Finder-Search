@@ -76,6 +76,7 @@
     "zod": "catalog:"
   },
   "dependencies": {
+    "jszip": "^3.10.1",
     "react-dropzone": "^15.0.0",
     "uuid": "^13.0.0",
     "xlsx": "^0.18.5"

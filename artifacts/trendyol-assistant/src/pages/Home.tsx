@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Loader2,
   Camera,
+  PackageOpen,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,8 @@ import { ProductGroupCard } from "@/components/trendyol/ProductGroup";
 import { ResultsTable } from "@/components/trendyol/ResultsTable";
 import { useAnalyzeProduct, useBuiltinCategories, fetchGeneratePhotos } from "@/hooks/use-trendyol";
 import { PhotoGeneratorDialog } from "@/components/trendyol/PhotoGenerator";
-import { Category, ProductGroup, TrendyolProduct, GeneratedPhoto } from "@/types/trendyol";
+import { Category, ProductGroup, TrendyolProduct } from "@/types/trendyol";
+import JSZip from "jszip";
 import { useToast } from "@/hooks/use-toast";
 
 export default function Home() {
@@ -142,6 +144,31 @@ export default function Home() {
       title: "اكتمل التحليل",
       description: `تم تحليل ${done} منتج بنجاح.`,
     });
+  };
+
+  const handleDownloadAllPhotos = async () => {
+    const groupsWithPhotos = groups.filter(g => g.photosStatus === 'done' && g.photos?.length);
+    if (groupsWithPhotos.length === 0) return;
+
+    const zip = new JSZip();
+    groupsWithPhotos.forEach(group => {
+      const folderName = (group.data?.title ?? group.name).replace(/[^a-zA-Z0-9\u0600-\u06FF\s-]/g, "").trim().slice(0, 40);
+      const folder = zip.folder(folderName);
+      group.photos!.forEach((photo, i) => {
+        if (photo.b64Image) {
+          folder!.file(`${i + 1}-${photo.label}.png`, photo.b64Image, { base64: true });
+        }
+      });
+    });
+
+    const blob = await zip.generateAsync({ type: "blob" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "trendyol-photos.zip";
+    a.click();
+    URL.revokeObjectURL(url);
+    toast({ title: "تم تحميل الصور", description: `تم تجميع صور ${groupsWithPhotos.length} منتج في ملف ZIP.` });
   };
 
   const handleGenerateAllPhotos = async () => {
@@ -425,11 +452,24 @@ export default function Home() {
         {/* Batch photo results — one row per product */}
         {groups.some(g => g.photosStatus === 'generating' || g.photosStatus === 'done' || g.photosStatus === 'error') && (
           <section className="space-y-5">
-            <div className="flex items-center gap-3">
-              <span className="flex items-center justify-center w-8 h-8 rounded-full bg-primary text-primary-foreground font-bold font-display text-sm">
-                <Camera className="w-4 h-4" />
-              </span>
-              <h3 className="text-xl font-bold">الصور الاحترافية المولّدة</h3>
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-3">
+                <span className="flex items-center justify-center w-8 h-8 rounded-full bg-primary text-primary-foreground font-bold font-display text-sm">
+                  <Camera className="w-4 h-4" />
+                </span>
+                <h3 className="text-xl font-bold">الصور الاحترافية المولّدة</h3>
+              </div>
+              {groups.some(g => g.photosStatus === 'done' && g.photos?.length) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleDownloadAllPhotos}
+                  className="gap-2 rounded-full px-5 border-2"
+                >
+                  <PackageOpen className="w-4 h-4" />
+                  تحميل جميع الصور (ZIP)
+                </Button>
+              )}
             </div>
             <div className="space-y-6">
               {groups.filter(g => g.photosStatus).map(group => (
