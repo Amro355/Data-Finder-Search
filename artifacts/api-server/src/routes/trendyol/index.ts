@@ -435,10 +435,11 @@ ${countryCodeHints}`;
 
 // ── AI Photo Generation ──────────────────────────────────────────────────────
 
+// ── Shared quality rules appended to every generated prompt ──────────────────
+const QUALITY_SUFFIX = `Professional e-commerce studio photography of the product, maintaining exact original shape, size, color, and Arabic text detail. Pure flat white background, soft balanced professional photographic lighting, shallow depth of field with realistic soft shadows, tack-sharp focus on the product, intricate high detail textures, clean commercial look suitable for Trendyol. 8k resolution, photorealistic, highly detailed fur/material, Hasselblad studio shot, volumetric lighting, exquisite detail. 1080 x 1935 pixels, 9:16 vertical aspect ratio. Show only one photo in one frame.`;
+
 // ── Stage 1 master prompt: Gemini analyzes product and writes 5 custom prompts ─
 const CONCEPT_MASTER_PROMPT = `Analyze the attached product image and generate 5 different professional image prompts at once for e-commerce use on Trendyol. Each prompt must describe a different visual concept, but all prompts must keep the product's shape, size, color, material, branding, proportions, printed details, and Arabic text exactly the same as the reference image. Do not change the product design in any way.
-
-All 5 prompts must create professional studio photos with a pure white background, soft balanced lighting, realistic shadows, sharp focus, high detail, and a clean commercial look suitable for Trendyol. Show only one photo in one frame. The image must be 1080 x 1935 pixels (9:16 vertical aspect ratio).
 
 Make each prompt a different concept inspired by international retail styles:
 1. Closed product only, centered, minimal Amazon-style main image.
@@ -454,19 +455,20 @@ Important rules:
 - Do not redesign the packaging.
 - Keep the composition clean and commercially usable.
 - Use the same vertical composition style as the reference image.
+- Every prompt MUST end with this exact quality block: "${QUALITY_SUFFIX}"
 
 Respond ONLY with a valid JSON array of exactly 5 objects. No markdown, no explanation. Format:
 [
-  {"label": "Arabic short label (2-4 words)", "prompt": "Full English prompt for this concept including all quality rules and 1080x1935 dimension requirement."},
+  {"label": "Arabic short label (2-4 words)", "prompt": "Full English concept description for this shot. ${QUALITY_SUFFIX}"},
   ...
 ]`;
 
 const FALLBACK_CONCEPTS = [
-  { key: "closed",    label: "المنتج مغلق",       prompt: "Inspired by Amazon main product images: Keep the product's shape, size, color, material, branding, printed details, and Arabic text exactly the same. Professional e-commerce studio photo of the product closed only, centered, pure white background, soft balanced lighting, realistic shadows, sharp focus, high detail, clean commercial look. 1080 x 1935 pixels, 9:16 vertical. Show only one photo in one frame." },
-  { key: "open",      label: "المنتج مفتوح",      prompt: "Inspired by Sephora premium product presentation: Keep the product exactly the same. Professional studio photo of the product open, removable part shown elegantly beside it, pure white background, soft balanced lighting, realistic shadows, sharp focus, high detail. 1080 x 1935 pixels, 9:16 vertical. Show only one photo in one frame." },
-  { key: "outer-box", label: "العلبة الخارجية",   prompt: "Inspired by Korean beauty retail: Keep the product exactly the same. Professional studio photo showing the outer box together with the product, arranged neatly, pure white background, soft balanced lighting, sharp focus. 1080 x 1935 pixels, 9:16 vertical. Show only one photo in one frame." },
-  { key: "detail",    label: "لقطة التفاصيل",     prompt: "Inspired by Apple-style detail photography: Keep the product exactly the same. Professional close-up studio photo focusing on one important product detail, pure white background, ultra-sharp focus, ultra-high detail. 1080 x 1935 pixels, 9:16 vertical. Show only one photo in one frame." },
-  { key: "swatch",    label: "السواتش أو الملمس", prompt: "Inspired by luxury beauty campaigns: Keep the product exactly the same. Professional studio photo with swatch or texture stroke if applicable, pure white background, soft balanced lighting, sharp focus. 1080 x 1935 pixels, 9:16 vertical. Show only one photo in one frame." },
+  { key: "closed",    label: "المنتج مغلق",       prompt: `Inspired by Amazon main product images: Keep the product's shape, size, color, material, branding, printed details, and Arabic text exactly the same. Product closed only, centered, minimal front-facing composition. ${QUALITY_SUFFIX}` },
+  { key: "open",      label: "المنتج مفتوح",      prompt: `Inspired by Sephora premium product presentation: Keep the product exactly the same. Product open, removable part shown elegantly beside it. ${QUALITY_SUFFIX}` },
+  { key: "outer-box", label: "العلبة الخارجية",   prompt: `Inspired by Korean beauty retail: Keep the product exactly the same. Outer box together with the product, arranged neatly. ${QUALITY_SUFFIX}` },
+  { key: "detail",    label: "لقطة التفاصيل",     prompt: `Inspired by Apple-style detail photography: Keep the product exactly the same. Extreme close-up focusing on one key product detail — label printing, cap, applicator, or surface texture. ${QUALITY_SUFFIX}` },
+  { key: "swatch",    label: "السواتش أو الملمس", prompt: `Inspired by luxury beauty campaigns: Keep the product exactly the same. Product with one realistic swatch or texture stroke if category-appropriate, otherwise elegant premium composition. ${QUALITY_SUFFIX}` },
 ];
 
 router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
