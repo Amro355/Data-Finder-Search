@@ -435,32 +435,38 @@ ${countryCodeHints}`;
 
 // ── AI Photo Generation ──────────────────────────────────────────────────────
 
-const PHOTO_CONCEPTS = [
-  {
-    key: "closed",
-    label: "المنتج مغلق",
-    prompt: `Inspired by Amazon main product images: Keep the product's shape, size, color, material, branding, printed details, and Arabic text exactly the same. Create a professional e-commerce studio photo of the product closed only, centered in one frame on a pure white background, with soft balanced lighting, realistic shadows, sharp focus, high detail, and a clean commercial look suitable for Trendyol. Do not change the product design or the Arabic text. Make the composition minimal, front-facing, and marketplace-ready. Show only one photo in one frame.`,
-  },
-  {
-    key: "open",
-    label: "المنتج مفتوح",
-    prompt: `Inspired by Sephora premium product presentation: Keep the product's shape, size, color, material, branding, printed details, and Arabic text exactly the same. Create a professional e-commerce studio photo of the product open, with the removable part such as the cap, wand, brush, or applicator shown elegantly beside or slightly above the main product, on a pure white background with soft balanced lighting, realistic shadows, sharp focus, high detail, and a clean premium commercial look suitable for Trendyol. Do not change the product design or the Arabic text. Show only one photo in one frame.`,
-  },
-  {
-    key: "outer-box",
-    label: "العلبة الخارجية",
-    prompt: `Inspired by Korean beauty retail packaging displays: Keep the product's shape, size, color, material, branding, printed details, outer box design, and Arabic text exactly the same. Create a professional e-commerce studio photo showing the outer box together with the product, either open or closed depending on the category, arranged neatly in one frame on a pure white background with soft balanced lighting, realistic shadows, sharp focus, high detail, and a clean commercial look suitable for Trendyol. Do not change the product design or the Arabic text. Show only one photo in one frame.`,
-  },
-  {
-    key: "detail",
-    label: "لقطة التفاصيل",
-    prompt: `Inspired by Apple-style detail photography: Keep the product's shape, size, color, material, branding, printed details, and Arabic text exactly the same. Create a professional close-up e-commerce studio photo focusing on one important product detail such as the label printing, cap design, applicator head, brush tip, nozzle, texture on the surface, or finishing quality, with a pure white background, soft balanced lighting, realistic shadows, sharp focus, and ultra-high detail suitable for Trendyol. Do not change the product design or the Arabic text. Show only one photo in one frame.`,
-  },
-  {
-    key: "swatch",
-    label: "السواتش أو الملمس",
-    prompt: `Inspired by luxury beauty campaign layouts: Keep the product's shape, size, color, material, branding, printed details, and Arabic text exactly the same. Create a professional e-commerce studio photo on a pure white background with soft balanced lighting, realistic shadows, sharp focus, high detail, and a clean commercial look suitable for Trendyol. If the product category supports texture presentation, show the product together with one realistic swatch, smear, brush stroke, or texture sample that matches the actual product color and formula. If the product does not support swatching, show the product in an elegant premium composition instead. Do not change the product design or the Arabic text. Show only one photo in one frame.`,
-  },
+// ── Stage 1 master prompt: Gemini analyzes product and writes 5 custom prompts ─
+const CONCEPT_MASTER_PROMPT = `Analyze the attached product image and generate 5 different professional image prompts at once for e-commerce use on Trendyol. Each prompt must describe a different visual concept, but all prompts must keep the product's shape, size, color, material, branding, proportions, printed details, and Arabic text exactly the same as the reference image. Do not change the product design in any way.
+
+All 5 prompts must create professional studio photos with a pure white background, soft balanced lighting, realistic shadows, sharp focus, high detail, and a clean commercial look suitable for Trendyol. Show only one photo in one frame. The image must be 1080 x 1935 pixels (9:16 vertical aspect ratio).
+
+Make each prompt a different concept inspired by international retail styles:
+1. Closed product only, centered, minimal Amazon-style main image.
+2. Open product with removable part shown elegantly, premium Sephora-style presentation.
+3. Outer box with product, open or closed depending on the product type, clean Korean beauty retail style.
+4. Close-up detail shot focusing on printing, applicator, cap, texture, or design detail, Apple-style precision.
+5. Product with one realistic swatch or texture stroke if relevant to the category, luxury beauty campaign style.
+
+Important rules:
+- Keep the product exactly the same.
+- Do not change or translate Arabic text.
+- Do not add hands, people, or unrelated props.
+- Do not redesign the packaging.
+- Keep the composition clean and commercially usable.
+- Use the same vertical composition style as the reference image.
+
+Respond ONLY with a valid JSON array of exactly 5 objects. No markdown, no explanation. Format:
+[
+  {"label": "Arabic short label (2-4 words)", "prompt": "Full English prompt for this concept including all quality rules and 1080x1935 dimension requirement."},
+  ...
+]`;
+
+const FALLBACK_CONCEPTS = [
+  { key: "closed",    label: "المنتج مغلق",       prompt: "Inspired by Amazon main product images: Keep the product's shape, size, color, material, branding, printed details, and Arabic text exactly the same. Professional e-commerce studio photo of the product closed only, centered, pure white background, soft balanced lighting, realistic shadows, sharp focus, high detail, clean commercial look. 1080 x 1935 pixels, 9:16 vertical. Show only one photo in one frame." },
+  { key: "open",      label: "المنتج مفتوح",      prompt: "Inspired by Sephora premium product presentation: Keep the product exactly the same. Professional studio photo of the product open, removable part shown elegantly beside it, pure white background, soft balanced lighting, realistic shadows, sharp focus, high detail. 1080 x 1935 pixels, 9:16 vertical. Show only one photo in one frame." },
+  { key: "outer-box", label: "العلبة الخارجية",   prompt: "Inspired by Korean beauty retail: Keep the product exactly the same. Professional studio photo showing the outer box together with the product, arranged neatly, pure white background, soft balanced lighting, sharp focus. 1080 x 1935 pixels, 9:16 vertical. Show only one photo in one frame." },
+  { key: "detail",    label: "لقطة التفاصيل",     prompt: "Inspired by Apple-style detail photography: Keep the product exactly the same. Professional close-up studio photo focusing on one important product detail, pure white background, ultra-sharp focus, ultra-high detail. 1080 x 1935 pixels, 9:16 vertical. Show only one photo in one frame." },
+  { key: "swatch",    label: "السواتش أو الملمس", prompt: "Inspired by luxury beauty campaigns: Keep the product exactly the same. Professional studio photo with swatch or texture stroke if applicable, pure white background, soft balanced lighting, sharp focus. 1080 x 1935 pixels, 9:16 vertical. Show only one photo in one frame." },
 ];
 
 router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
@@ -472,7 +478,6 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       return;
     }
 
-    // All uploaded images passed to Gemini for full product context
     const imageParts = files.map((f) => ({
       inlineData: {
         data: f.buffer.toString("base64"),
@@ -480,8 +485,37 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       },
     }));
 
+    // ── Stage 1: Gemini text model analyzes product → writes 5 custom prompts ──
+    let concepts: Array<{ key: string; label: string; prompt: string }> = [];
+    try {
+      const conceptRes = await ai.models.generateContent({
+        model: "gemini-2.5-flash",
+        contents: [
+          {
+            role: "user",
+            parts: [...imageParts, { text: CONCEPT_MASTER_PROMPT }],
+          },
+        ],
+      });
+      const raw = conceptRes.candidates?.[0]?.content?.parts
+        ?.find((p: any) => p.text)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ?.text as string | undefined ?? "[]";
+      const clean = raw.replace(/```json|```/g, "").trim();
+      const parsed: Array<{ label: string; prompt: string }> = JSON.parse(clean);
+      concepts = parsed.slice(0, 5).map((c, i) => ({
+        key: FALLBACK_CONCEPTS[i]?.key ?? `model-${i + 1}`,
+        label: c.label,
+        prompt: c.prompt,
+      }));
+    } catch {
+      concepts = FALLBACK_CONCEPTS;
+    }
+    if (concepts.length < 5) concepts = FALLBACK_CONCEPTS;
+
+    // ── Stage 2: Gemini image model generates one image per concept ────────────
     const results = await Promise.allSettled(
-      PHOTO_CONCEPTS.map(async (concept) => {
+      concepts.map(async (concept) => {
         const response = await ai.models.generateContent({
           model: "gemini-2.5-flash-image",
           contents: [
@@ -510,8 +544,8 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
     const photos = results.map((r, i) => {
       if (r.status === "fulfilled") return r.value;
       return {
-        key: PHOTO_CONCEPTS[i].key,
-        label: PHOTO_CONCEPTS[i].label,
+        key: concepts[i].key,
+        label: concepts[i].label,
         b64Image: null as string | null,
         error: (r.reason as Error)?.message ?? "Generation failed",
       };

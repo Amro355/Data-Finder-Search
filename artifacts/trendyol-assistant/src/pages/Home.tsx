@@ -10,6 +10,7 @@ import {
   FolderTree,
   RefreshCw,
   Loader2,
+  Camera,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import { CategoryUpload } from "@/components/trendyol/CategoryUpload";
 import { ProductGroupCard } from "@/components/trendyol/ProductGroup";
 import { ResultsTable } from "@/components/trendyol/ResultsTable";
 import { useAnalyzeProduct, useBuiltinCategories } from "@/hooks/use-trendyol";
+import { PhotoGeneratorDialog } from "@/components/trendyol/PhotoGenerator";
 import { Category, ProductGroup, TrendyolProduct } from "@/types/trendyol";
 import { useToast } from "@/hooks/use-toast";
 
@@ -25,6 +27,7 @@ export default function Home() {
   const [groups, setGroups] = useState<ProductGroup[]>([]);
   const [customCategoryLoaded, setCustomCategoryLoaded] = useState(false);
   const [analyzingAll, setAnalyzingAll] = useState(false);
+  const [photoDialogOpen, setPhotoDialogOpen] = useState(false);
   const { toast } = useToast();
   const analyzeMutation = useAnalyzeProduct();
   const { data: builtinData, isLoading: loadingBuiltin } = useBuiltinCategories();
@@ -231,6 +234,8 @@ export default function Home() {
   const hasCompleted = groups.some(g => g.status === 'done');
   const hasReadyToAnalyze = groups.some(g => g.images.length > 0 && g.status !== 'done' && g.status !== 'analyzing');
   const anyAnalyzing = groups.some(g => g.status === 'analyzing');
+  const allImages = groups.flatMap(g => g.images);
+  const hasAnyImages = allImages.length > 0;
 
   return (
     <div className="min-h-screen bg-background pb-20">
@@ -347,27 +352,40 @@ export default function Home() {
             </motion.button>
           </div>
 
-          {/* Analyze All button */}
-          {(hasReadyToAnalyze || anyAnalyzing) && (
-            <div className="flex justify-center pt-2">
-              <Button
-                size="lg"
-                onClick={handleAnalyzeAll}
-                disabled={analyzingAll || anyAnalyzing || !hasReadyToAnalyze}
-                className="rounded-full px-10 h-12 text-base shadow-xl shadow-primary/20 hover:-translate-y-0.5 transition-all gap-3"
-              >
-                {analyzingAll || anyAnalyzing ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    جاري تحليل المنتجات...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-5 h-5" />
-                    تحليل جميع المنتجات بالذكاء الاصطناعي
-                  </>
-                )}
-              </Button>
+          {/* Action buttons row */}
+          {(hasReadyToAnalyze || anyAnalyzing || hasAnyImages) && (
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              {(hasReadyToAnalyze || anyAnalyzing) && (
+                <Button
+                  size="lg"
+                  onClick={handleAnalyzeAll}
+                  disabled={analyzingAll || anyAnalyzing || !hasReadyToAnalyze}
+                  className="rounded-full px-10 h-12 text-base shadow-xl shadow-primary/20 hover:-translate-y-0.5 transition-all gap-3"
+                >
+                  {analyzingAll || anyAnalyzing ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      جاري تحليل المنتجات...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-5 h-5" />
+                      تحليل جميع المنتجات بالذكاء الاصطناعي
+                    </>
+                  )}
+                </Button>
+              )}
+              {hasAnyImages && (
+                <Button
+                  size="lg"
+                  variant="outline"
+                  onClick={() => setPhotoDialogOpen(true)}
+                  className="rounded-full px-8 h-12 text-base hover:-translate-y-0.5 transition-all gap-3 border-2"
+                >
+                  <Camera className="w-5 h-5" />
+                  توليد صور احترافية للكل
+                </Button>
+              )}
             </div>
           )}
         </section>
@@ -396,6 +414,13 @@ export default function Home() {
         )}
 
       </main>
+
+      {/* Global photo generation dialog (all product images combined) */}
+      <PhotoGeneratorDialog
+        open={photoDialogOpen}
+        onOpenChange={setPhotoDialogOpen}
+        images={allImages}
+      />
     </div>
   );
 }
