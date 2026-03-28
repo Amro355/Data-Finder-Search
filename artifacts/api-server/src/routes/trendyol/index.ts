@@ -437,31 +437,24 @@ ${countryCodeHints}`;
 
 const PHOTO_CONCEPTS = [
   {
-    key: "box-closed",
-    label: "العلبة فقط",
-    prompt: `Use the attached reference image and keep the product box shape, size, color, material, printed details, and proportions exactly the same.
-Create a professional e-commerce studio photo of the box alone, centered in one frame, on a pure white background with soft balanced lighting, realistic shadow, sharp focus, high detail, and a clean commercial look suitable for Trendyol.
-The concept should feel like a global marketplace main image, minimal and clean like Amazon-style product photography.
-Do not change the product design, do not add or remove any elements, and do not alter, translate, blur, or replace any Arabic words on the packaging.
-Show only one photo in one frame.`,
+    key: "model-1",
+    label: "النموذج الأول",
+    prompt: `Use the attached product image as the exact product reference and use the attached sample only as the layout inspiration. Keep the product exactly the same in shape, size, color, material, finish, label, logo, text, and all packaging details. Create a premium e-commerce studio image with a pure white background, soft even lighting, realistic soft shadow, sharp focus, ultra high detail, and a clean global marketplace style suitable for Trendyol. Show the product in a simple front-facing commercial composition, centered and isolated. If the product includes a detachable part, place that part next to it neatly while keeping the composition elegant and minimal. Do not redesign the product. Do not add props. Do not add hands. Do not add extra objects. Do not change or translate Arabic words. Show only one photo in one frame.`,
   },
   {
-    key: "box-open",
-    label: "العلبة مفتوحة",
-    prompt: `Use the attached reference image and keep the product box shape, size, color, material, printed details, and all Arabic words exactly the same.
-Create a professional e-commerce studio photo showing the box open in a single frame, on a pure white background with soft balanced lighting, realistic shadows, sharp focus, high detail, and a clean premium commercial style suitable for Trendyol.
-The concept should feel like a refined global retail presentation, minimal and polished like Apple-style studio packaging photography.
-Do not change the packaging structure, do not redesign the box, and do not modify any Arabic text in any way.
-Show only one photo in one frame.`,
+    key: "model-2",
+    label: "النموذج الثاني",
+    prompt: `Use the attached product image as the exact product reference and use the attached sample only as the layout inspiration. Keep the product exactly the same in shape, size, color, material, finish, label, logo, text, and all packaging details. Create a premium e-commerce studio image with a pure white background, soft even lighting, realistic soft shadow, sharp focus, ultra high detail, and a clean global marketplace style suitable for Trendyol. Show the product in a simple front-facing commercial composition, centered and isolated. If the product includes a detachable part, place that part next to it neatly while keeping the composition elegant and minimal. Do not redesign the product. Do not add props. Do not add hands. Do not add extra objects. Do not change or translate Arabic words. Show only one photo in one frame.`,
   },
   {
-    key: "carton-set",
-    label: "الكرتون مع العلبة مفتوحة ومغلقة",
-    prompt: `Use the attached reference image and keep the carton, the product box, the shape, size, color, material, printed details, and all Arabic words exactly the same.
-Create a professional e-commerce studio photo in one single frame showing the carton together with one open box and one closed box, arranged neatly on a pure white background with soft balanced lighting, realistic shadows, sharp focus, high detail, and a clean commercial look suitable for Trendyol.
-The concept should feel like a premium global store presentation, organized and elegant like modern Sephora or high-end retail packaging photography.
-Do not change the product design, do not invent extra packaging parts, and do not alter, translate, remove, or restyle any Arabic words.
-Show only one photo in one frame.`,
+    key: "model-3",
+    label: "النموذج الثالث",
+    prompt: `Use the attached reference image only as a composition and layout reference. Keep the product shape, size, color, material, branding, label details, packaging text, and proportions exactly the same as the original product. Create a professional e-commerce studio photo on a pure white background with soft balanced lighting, realistic shadows, sharp focus, high detail, and a clean commercial look suitable for Trendyol. Show the outer box together with the product opened, and if the product includes an applicator, wand, or removable part, display it clearly in a neat elegant position beside the product. Keep the arrangement balanced, premium, and minimal. Do not change the product design. Do not change or translate any Arabic words. Show only one photo in one frame.`,
+  },
+  {
+    key: "model-4",
+    label: "النموذج الرابع",
+    prompt: `Use the attached reference image only as a composition reference. Keep the product shape, size, color, material, branding, printed details, and proportions exactly the same as the original product. Create a professional e-commerce studio photo with the product closed, standing upright and centered in one frame, on a pure white background with soft balanced lighting, realistic shadows, sharp focus, high detail, and a clean commercial look suitable for Trendyol. Do not change the product design. Do not change, remove, translate, blur, or restyle any Arabic words, logo, or packaging text. Show only one photo in one frame.`,
   },
 ];
 
