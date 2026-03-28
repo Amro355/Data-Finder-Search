@@ -511,17 +511,13 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       return;
     }
 
-    // ── Step 2: Generate 5 styled images concurrently with Gemini (nano banana) ─
+    // ── Step 2: Generate 5 images concurrently with Gemini (nano banana) ─────
+    // Prompt = product description + exact user quality prompt only, no extra concept text
+    const sharedPrompt = [productDescription, `\n${BASE_PROMPT_SUFFIX}`].join("\n");
+
     const results = await Promise.allSettled(
       PHOTO_CONCEPTS.map(async (concept) => {
-        // Build the full prompt: product description + concept style + shared quality rules
-        const fullPrompt = [
-          productDescription,
-          `\nStyle concept (${concept.label}): ${concept.conceptPrompt}`,
-          `\n${BASE_PROMPT_SUFFIX}`,
-        ].join("\n");
-
-        const { b64_json } = await generateImage(fullPrompt);
+        const { b64_json } = await generateImage(sharedPrompt);
         if (!b64_json) throw new Error("No image data returned");
 
         return {
