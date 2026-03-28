@@ -435,39 +435,9 @@ ${countryCodeHints}`;
 
 // ── AI Photo Generation ──────────────────────────────────────────────────────
 
-/**
- * Shared quality suffix appended to every concept prompt.
- * Enforces consistent fidelity, Trendyol-readiness, and product integrity.
- */
-const BASE_PROMPT_SUFFIX = `Keep the product shape, size, color, material, and details exactly the same. Create a professional e-commerce studio photo with a pure white background, soft balanced lighting, realistic shadows, sharp focus, high detail, and clean commercial look suitable for Trendyol. Do not change the product design لاتغير الكلمات العربية Show only one photo in one frame.`;
+const PHOTO_PROMPT = `Keep the product shape, size, color, material, and details exactly the same. Create a professional e-commerce studio photo with a pure white background, soft balanced lighting, realistic shadows, sharp focus, high detail, and clean commercial look suitable for Trendyol. Do not change the product design لاتغير الكلمات العربية Show only one photo in one frame.`;
 
-const PHOTO_CONCEPTS = [
-  {
-    key: "amazon-hero",
-    label: "Amazon — بطولي أمامي",
-    conceptPrompt: `Amazon.com hero shot style: product centered dead-straight facing the camera on a pure white seamless backdrop, soft overhead diffused studio lighting, gentle gradient drop shadow beneath, ultra-crisp edge-to-edge sharpness. The quintessential American e-commerce main image — product fills 85% of the frame, zero props, zero distractions.`,
-  },
-  {
-    key: "apple-minimal",
-    label: "Apple — زاوية راقية",
-    conceptPrompt: `Apple Store product photography style: elegant 3/4 elevated angle showing the product from slightly above and to one side, pure white infinity backdrop, dramatic split soft-box lighting that creates a single refined shadow, premium Retina-quality sharpness emphasizing materials and craftsmanship. Minimalist luxury feel — product tells its own story.`,
-  },
-  {
-    key: "ikea-flatlay",
-    label: "IKEA — فلات لاي علوي",
-    conceptPrompt: `IKEA catalogue overhead flat-lay style: product photographed straight from above on a pure white surface, perfectly even diffused Scandinavian-style natural soft light with zero harsh shadows, product centered and fully visible from top, clean symmetrical composition. Ideal for showing the full top surface or face of the item.`,
-  },
-  {
-    key: "sephora-side",
-    label: "Sephora — جانبي فاخر",
-    conceptPrompt: `Sephora / luxury beauty brand side-profile style: clean 90-degree side view on a pure white seamless backdrop, dual soft-box lighting from both sides creating a beautiful rimlight effect that traces the product silhouette, subtle reflection on the surface beneath, sharp focus on the product's side details, packaging, and texture. Elegant and editorial.`,
-  },
-  {
-    key: "macro-detail",
-    label: "Noon — تفاصيل مقرّبة",
-    conceptPrompt: `Noon.com close-up detail shot style: camera zoomed in to fill the frame with the product, macro photography revealing every surface texture, material grain, print detail, and finish quality, pure white backdrop, perfectly even flat studio lighting for accurate color representation, razor-sharp depth of field. Builds buyer confidence through full transparency of quality.`,
-  },
-] as const;
+const PHOTO_COUNT = 5;
 
 router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
   try {
@@ -478,7 +448,6 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       return;
     }
 
-    // Pass up to 3 product images inline to Gemini for context
     const imageParts = files.slice(0, 3).map((f) => ({
       inlineData: {
         data: f.buffer.toString("base64"),
@@ -486,18 +455,14 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       },
     }));
 
-    // Generate 5 images concurrently — product images + user's exact prompt only
     const results = await Promise.allSettled(
-      PHOTO_CONCEPTS.map(async (concept) => {
+      Array.from({ length: PHOTO_COUNT }, async (_, i) => {
         const response = await ai.models.generateContent({
           model: "gemini-2.5-flash-image",
           contents: [
             {
               role: "user",
-              parts: [
-                ...imageParts,
-                { text: BASE_PROMPT_SUFFIX },
-              ],
+              parts: [...imageParts, { text: PHOTO_PROMPT }],
             },
           ],
           config: {
@@ -509,24 +474,19 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           (p: any) => p.inlineData
         );
-
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const data = (imgPart as any)?.inlineData?.data as string | undefined;
         if (!data) throw new Error("No image data returned");
 
-        return {
-          key: concept.key,
-          label: concept.label,
-          b64Image: data,
-        };
+        return { key: `photo-${i + 1}`, label: `صورة ${i + 1}`, b64Image: data };
       })
     );
 
     const photos = results.map((r, i) => {
       if (r.status === "fulfilled") return r.value;
       return {
-        key: PHOTO_CONCEPTS[i].key,
-        label: PHOTO_CONCEPTS[i].label,
+        key: `photo-${i + 1}`,
+        label: `صورة ${i + 1}`,
         b64Image: null as string | null,
         error: (r.reason as Error)?.message ?? "Generation failed",
       };
