@@ -435,27 +435,15 @@ ${countryCodeHints}`;
 
 // ── AI Photo Generation ──────────────────────────────────────────────────────
 
+const PHOTO_PROMPT = `Keep the product's shape, size, color, material, and details exactly the same. Create a professional e-commerce studio photo with a pure white background, soft, balanced lighting, realistic shadows, sharp focus, high detail, and a clean, commercial look suitable for Trendyol. Do not change the product design or the Arabic text.
+
+Give me several ideas, such as those for international stores, and vary the concept in each photo. Show only one photo in one frame.`;
+
 const PHOTO_CONCEPTS = [
-  {
-    key: "model-1",
-    label: "النموذج الأول",
-    prompt: `Use the attached product image as the exact product reference and use the attached sample only as the layout inspiration. Keep the product exactly the same in shape, size, color, material, finish, label, logo, text, and all packaging details. Create a premium e-commerce studio image with a pure white background, soft even lighting, realistic soft shadow, sharp focus, ultra high detail, and a clean global marketplace style suitable for Trendyol. Show the product in a simple front-facing commercial composition, centered and isolated. If the product includes a detachable part, place that part next to it neatly while keeping the composition elegant and minimal. Do not redesign the product. Do not add props. Do not add hands. Do not add extra objects. Do not change or translate Arabic words. Show only one photo in one frame.`,
-  },
-  {
-    key: "model-2",
-    label: "النموذج الثاني",
-    prompt: `Use the attached product image as the exact product reference and use the attached sample only as the layout inspiration. Keep the product exactly the same in shape, size, color, material, finish, label, logo, text, and all packaging details. Create a premium e-commerce studio image with a pure white background, soft even lighting, realistic soft shadow, sharp focus, ultra high detail, and a clean global marketplace style suitable for Trendyol. Show the product in a simple front-facing commercial composition, centered and isolated. If the product includes a detachable part, place that part next to it neatly while keeping the composition elegant and minimal. Do not redesign the product. Do not add props. Do not add hands. Do not add extra objects. Do not change or translate Arabic words. Show only one photo in one frame.`,
-  },
-  {
-    key: "model-3",
-    label: "النموذج الثالث",
-    prompt: `Use the attached reference image only as a composition and layout reference. Keep the product shape, size, color, material, branding, label details, packaging text, and proportions exactly the same as the original product. Create a professional e-commerce studio photo on a pure white background with soft balanced lighting, realistic shadows, sharp focus, high detail, and a clean commercial look suitable for Trendyol. Show the outer box together with the product opened, and if the product includes an applicator, wand, or removable part, display it clearly in a neat elegant position beside the product. Keep the arrangement balanced, premium, and minimal. Do not change the product design. Do not change or translate any Arabic words. Show only one photo in one frame.`,
-  },
-  {
-    key: "model-4",
-    label: "النموذج الرابع",
-    prompt: `Use the attached reference image only as a composition reference. Keep the product shape, size, color, material, branding, printed details, and proportions exactly the same as the original product. Create a professional e-commerce studio photo with the product closed, standing upright and centered in one frame, on a pure white background with soft balanced lighting, realistic shadows, sharp focus, high detail, and a clean commercial look suitable for Trendyol. Do not change the product design. Do not change, remove, translate, blur, or restyle any Arabic words, logo, or packaging text. Show only one photo in one frame.`,
-  },
+  { key: "model-1", label: "النموذج الأول" },
+  { key: "model-2", label: "النموذج الثاني" },
+  { key: "model-3", label: "النموذج الثالث" },
+  { key: "model-4", label: "النموذج الرابع" },
 ];
 
 router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
@@ -481,7 +469,7 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
           contents: [
             {
               role: "user",
-              parts: [...imageParts, { text: concept.prompt }],
+              parts: [...imageParts, { text: PHOTO_PROMPT }],
             },
           ],
           config: {
