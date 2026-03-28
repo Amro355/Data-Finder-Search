@@ -56,7 +56,7 @@ export interface GeneratedPhoto {
 }
 
 export interface GeneratePhotosResponse {
-  productDescription: string;
+  productDescription?: string;
   photos: GeneratedPhoto[];
 }
 

@@ -173,16 +173,13 @@ interface PhotoGeneratorDialogProps {
 
 export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle }: PhotoGeneratorDialogProps) {
   const [photos, setPhotos] = useState<GeneratedPhoto[] | null>(null);
-  const [productDescription, setProductDescription] = useState<string>("");
   const generateMutation = useGeneratePhotos();
 
   const handleGenerate = useCallback(async () => {
     setPhotos(null);
-    setProductDescription("");
     try {
       const result = await generateMutation.mutateAsync(images);
       setPhotos(result.photos);
-      setProductDescription(result.productDescription);
     } catch {
       // error shown via mutation.error
     }
@@ -193,7 +190,6 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
     // Reset state when closing so next open is fresh
     setTimeout(() => {
       setPhotos(null);
-      setProductDescription("");
       generateMutation.reset();
     }, 300);
   };
@@ -278,13 +274,6 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
                   </Button>
                 )}
               </div>
-
-              {productDescription && (
-                <details className="text-xs text-muted-foreground">
-                  <summary className="cursor-pointer hover:text-foreground transition-colors">وصف المنتج المُستخدَم للتوليد</summary>
-                  <p className="mt-1.5 p-3 rounded-lg bg-muted/50 border leading-relaxed">{productDescription}</p>
-                </details>
-              )}
 
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
                 {photos!.map((photo, i) => (

@@ -5,7 +5,8 @@ import OpenAI from "openai";
 import { createRequire } from "module";
 import { fileURLToPath } from "url";
 import path from "path";
-import { generateImage } from "@workspace/integrations-gemini-ai/image";
+import { ai } from "@workspace/integrations-gemini-ai";
+import { Modality } from "@google/genai";
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -477,53 +478,46 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       return;
     }
 
-    // Use up to 3 images for a richer product description (multiple angles)
-    const descImages = files.slice(0, 3).map((f) => ({
-      type: "image_url" as const,
-      image_url: {
-        url: `data:${f.mimetype || "image/jpeg"};base64,${f.buffer.toString("base64")}`,
-        detail: "high" as const,
+    // Pass up to 3 product images inline to Gemini for context
+    const imageParts = files.slice(0, 3).map((f) => ({
+      inlineData: {
+        data: f.buffer.toString("base64"),
+        mimeType: f.mimetype || "image/jpeg",
       },
     }));
 
-    // ── Step 1: Describe the product precisely using GPT vision ───────────────
-    const descResponse = await openai.chat.completions.create({
-      model: "gpt-5.2",
-      max_completion_tokens: 512,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: `Look at these product image(s) (possibly multiple angles) and write a precise visual description of the product for an AI image generator. Focus on: exact shape, size proportions, material, texture, color(s), surface finish, any visible text or logo, and key design details. Be specific and objective. Write only the description, no extra text. Example format: "A [shape] [product type] made of [material], [color], with [specific details]..."`,
-            },
-            ...descImages,
-          ],
-        },
-      ],
-    });
-
-    const productDescription = (descResponse.choices[0]?.message?.content ?? "").trim();
-
-    if (!productDescription) {
-      res.status(500).json({ error: "Failed to describe product" });
-      return;
-    }
-
-    // ── Step 2: Generate 5 images concurrently with Gemini (nano banana) ─────
-    // Prompt = product description + exact user quality prompt only, no extra concept text
-    const sharedPrompt = [productDescription, `\n${BASE_PROMPT_SUFFIX}`].join("\n");
-
+    // Generate 5 images concurrently — product images + user's exact prompt only
     const results = await Promise.allSettled(
       PHOTO_CONCEPTS.map(async (concept) => {
-        const { b64_json } = await generateImage(sharedPrompt);
-        if (!b64_json) throw new Error("No image data returned");
+        const response = await ai.models.generateContent({
+          model: "gemini-2.5-flash-image",
+          contents: [
+            {
+              role: "user",
+              parts: [
+                ...imageParts,
+                { text: BASE_PROMPT_SUFFIX },
+              ],
+            },
+          ],
+          config: {
+            responseModalities: [Modality.TEXT, Modality.IMAGE],
+          },
+        });
+
+        const imgPart = response.candidates?.[0]?.content?.parts?.find(
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (p: any) => p.inlineData
+        );
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const data = (imgPart as any)?.inlineData?.data as string | undefined;
+        if (!data) throw new Error("No image data returned");
 
         return {
           key: concept.key,
           label: concept.label,
-          b64Image: b64_json,
+          b64Image: data,
         };
       })
     );
@@ -538,7 +532,7 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       };
     });
 
-    res.json({ productDescription, photos });
+    res.json({ photos });
   } catch (err) {
     req.log.error({ err }, "Error generating photos");
     res.status(500).json({ error: "Failed to generate photos" });
