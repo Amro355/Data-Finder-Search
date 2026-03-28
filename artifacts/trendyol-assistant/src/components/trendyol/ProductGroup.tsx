@@ -3,6 +3,7 @@ import { useDropzone } from "react-dropzone";
 import { X, Image as ImageIcon, CheckCircle2, AlertTriangle, Loader2, Trash2 } from "lucide-react";
 import { ProductGroup as ProductGroupType } from "@/types/trendyol";
 import { cn } from "@/lib/utils";
+import { PhotoGeneratorButton } from "./PhotoGenerator";
 
 interface ProductGroupProps {
   group: ProductGroupType;
@@ -145,6 +146,14 @@ export function ProductGroupCard({
 
       {group.error && (
         <p className="text-xs text-destructive px-3 pb-2 truncate">{group.error}</p>
+      )}
+
+      {/* Photo generation — only shown when images are present */}
+      {group.images.length > 0 && group.status !== 'analyzing' && (
+        <PhotoGeneratorButton
+          images={group.images}
+          productTitle={group.data?.title ?? null}
+        />
       )}
     </div>
   );

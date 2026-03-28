@@ -431,4 +431,120 @@ ${countryCodeHints}`;
   }
 });
 
+// ── AI Photo Generation ──────────────────────────────────────────────────────
+const PHOTO_CONCEPTS = [
+  {
+    key: "amazon",
+    label: "Amazon",
+    prompt: `Product photography in Amazon marketplace style: pure white background (#FFFFFF), product perfectly centered, soft natural drop shadow directly beneath the product, ultra-sharp details, even studio lighting with no harsh shadows, slight 3/4 angle view. Professional e-commerce photo.`,
+  },
+  {
+    key: "ikea",
+    label: "IKEA",
+    prompt: `Product photography in IKEA Scandinavian lifestyle style: warm light wood surface, soft natural window light from the left, minimal Scandinavian props (small plant, neutral linen cloth), clean off-white background, calm and inviting mood, professional interior photography style.`,
+  },
+  {
+    key: "luxury",
+    label: "فاخر",
+    prompt: `Product photography in luxury editorial style: dark polished marble surface, dramatic side-lighting with a single strong light source creating elegant shadows, subtle gold accent elements in the background, deep rich background tones, premium high-end fashion magazine aesthetic.`,
+  },
+  {
+    key: "japanese",
+    label: "ياباني",
+    prompt: `Product photography in Japanese minimalist Muji style: very light off-white paper background, generous negative space around the product, subtle zen props (smooth stone, dried flower), soft diffused light with no harsh shadows, calm meditative mood, simple elegant composition.`,
+  },
+  {
+    key: "instagram",
+    label: "إنستغرام",
+    prompt: `Product photography in Instagram lifestyle flat-lay style: colourful vibrant background with trendy pastel props arranged around the product, overhead top-down shot, playful creative composition, bright airy tones, cheerful modern aesthetic, social media ready.`,
+  },
+] as const;
+
+router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
+  try {
+    const files = req.files as Express.Multer.File[] | undefined;
+
+    if (!files || files.length === 0) {
+      res.status(400).json({ error: "No images uploaded" });
+      return;
+    }
+
+    // Use the first image for product description
+    const primaryFile = files[0];
+    const primaryBase64 = primaryFile.buffer.toString("base64");
+    const primaryMime = primaryFile.mimetype || "image/jpeg";
+
+    // ── Step 1: Describe the product precisely using GPT vision ───────────────
+    const descResponse = await openai.chat.completions.create({
+      model: "gpt-5.2",
+      max_completion_tokens: 512,
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: `Look at this product image and write a precise visual description of the product for an AI image generator. Focus on: exact shape, size proportions, material, texture, color(s), surface finish, any visible text or logo, and key design details. Be specific and objective. Write only the description, no extra text. Example format: "A [shape] [product type] made of [material], [color], with [specific details]..."`,
+            },
+            {
+              type: "image_url",
+              image_url: {
+                url: `data:${primaryMime};base64,${primaryBase64}`,
+                detail: "high",
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    const productDescription = (descResponse.choices[0]?.message?.content ?? "").trim();
+
+    if (!productDescription) {
+      res.status(500).json({ error: "Failed to describe product" });
+      return;
+    }
+
+    // ── Step 2: Generate 5 styled images concurrently with DALL-E 3 ──────────
+    const results = await Promise.allSettled(
+      PHOTO_CONCEPTS.map(async (concept) => {
+        const fullPrompt = `${productDescription}\n\n${concept.prompt}\n\nIMPORTANT: Keep the product's exact shape, proportions, color, material, and design details identical to the description above. Do not alter the product design in any way. Show only this one product. No text or watermarks.`;
+
+        const imgResponse = await openai.images.generate({
+          model: "dall-e-3",
+          prompt: fullPrompt,
+          n: 1,
+          size: "1024x1024",
+          response_format: "b64_json",
+          quality: "standard",
+        });
+
+        const b64 = imgResponse.data[0]?.b64_json;
+        if (!b64) throw new Error("No image data returned");
+
+        return {
+          key: concept.key,
+          label: concept.label,
+          imageDataUrl: `data:image/png;base64,${b64}`,
+        };
+      })
+    );
+
+    const photos = results.map((r, i) => {
+      if (r.status === "fulfilled") return r.value;
+      return {
+        key: PHOTO_CONCEPTS[i].key,
+        label: PHOTO_CONCEPTS[i].label,
+        imageDataUrl: null,
+        error: (r.reason as Error)?.message ?? "Generation failed",
+      };
+    });
+
+    res.json({ productDescription, photos });
+  } catch (err) {
+    req.log.error({ err }, "Error generating photos");
+    res.status(500).json({ error: "Failed to generate photos" });
+  }
+});
+
 export default router;

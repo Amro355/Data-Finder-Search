@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CategoriesResponse, ProductDataResponse } from "@/types/trendyol";
+import { CategoriesResponse, GeneratePhotosResponse, ProductDataResponse } from "@/types/trendyol";
 
 // We use native fetch for multipart/form-data instead of generated hooks
 // because swagger/orval generated hooks often struggle with File/Blob arrays properly
@@ -55,6 +55,27 @@ export function useAnalyzeProduct() {
       if (!res.ok) {
         const errorData = await res.json().catch(() => null);
         throw new Error(errorData?.error || "Failed to analyze product");
+      }
+
+      return res.json();
+    },
+  });
+}
+
+export function useGeneratePhotos() {
+  return useMutation<GeneratePhotosResponse, Error, File[]>({
+    mutationFn: async (images: File[]) => {
+      const formData = new FormData();
+      images.slice(0, 4).forEach((img) => formData.append("images", img));
+
+      const res = await fetch("/api/trendyol/generate-photos", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => null);
+        throw new Error(errorData?.error || "Failed to generate photos");
       }
 
       return res.json();

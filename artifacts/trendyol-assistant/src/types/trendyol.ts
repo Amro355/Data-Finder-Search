@@ -47,6 +47,18 @@ export interface TrendyolProduct {
 
 export type TrendyolProductField = keyof TrendyolProduct;
 
+export interface GeneratedPhoto {
+  key: string;
+  label: string;
+  imageDataUrl: string | null;
+  error?: string;
+}
+
+export interface GeneratePhotosResponse {
+  productDescription: string;
+  photos: GeneratedPhoto[];
+}
+
 export interface ProductDataResponse {
   product: TrendyolProduct;
 }
