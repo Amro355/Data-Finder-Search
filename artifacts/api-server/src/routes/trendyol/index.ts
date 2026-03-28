@@ -5,6 +5,7 @@ import OpenAI from "openai";
 import { createRequire } from "module";
 import { fileURLToPath } from "url";
 import path from "path";
+import { generateImage } from "@workspace/integrations-gemini-ai/image";
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -510,7 +511,7 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       return;
     }
 
-    // ── Step 2: Generate 5 styled images concurrently with gpt-image-1 ───────
+    // ── Step 2: Generate 5 styled images concurrently with Gemini (nano banana) ─
     const results = await Promise.allSettled(
       PHOTO_CONCEPTS.map(async (concept) => {
         // Build the full prompt: product description + concept style + shared quality rules
@@ -520,21 +521,13 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
           `\n${BASE_PROMPT_SUFFIX}`,
         ].join("\n");
 
-        const imgResponse = await openai.images.generate({
-          model: "gpt-image-1",
-          prompt: fullPrompt,
-          n: 1,
-          size: "1024x1024",
-        });
-
-        // gpt-image-1 always returns base64 (response_format is not configurable)
-        const b64 = imgResponse.data?.[0]?.b64_json;
-        if (!b64) throw new Error("No image data returned");
+        const { b64_json } = await generateImage(fullPrompt);
+        if (!b64_json) throw new Error("No image data returned");
 
         return {
           key: concept.key,
           label: concept.label,
-          b64Image: b64,
+          b64Image: b64_json,
         };
       })
     );
