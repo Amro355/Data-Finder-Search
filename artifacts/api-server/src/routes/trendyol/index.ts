@@ -435,16 +435,25 @@ ${countryCodeHints}`;
 
 // ── AI Photo Generation ──────────────────────────────────────────────────────
 
-const PHOTO_PROMPT = `Keep the product's shape, size, color, material, and details exactly the same. Create a professional e-commerce studio photo with a pure white background, soft, balanced lighting, realistic shadows, sharp focus, high detail, and a clean, commercial look suitable for Trendyol. Do not change the product design or the Arabic text.
+const PHOTO_QUALITY_RULES = `Keep the product's shape, size, color, material, and details exactly the same. Create a professional e-commerce studio photo with a pure white background, soft, balanced lighting, realistic shadows, sharp focus, high detail, and a clean, commercial look suitable for Trendyol. Do not change the product design or the Arabic text. Show only one photo in one frame.`;
 
-Give me several ideas, such as those for international stores, and vary the concept in each photo. Show only one photo in one frame.`;
+const CONCEPT_PICKER_PROMPT = `Look at these product images carefully. Generate exactly 4 distinct professional e-commerce photography concepts for this specific product, each inspired by a different global online marketplace (such as Amazon, Apple, IKEA, Sephora, Noon, Zara, etc.).
 
-const PHOTO_CONCEPTS = [
-  { key: "model-1", label: "النموذج الأول" },
-  { key: "model-2", label: "النموذج الثاني" },
-  { key: "model-3", label: "النموذج الثالث" },
-  { key: "model-4", label: "النموذج الرابع" },
-];
+Each concept must have a genuinely different camera angle, composition style, and lighting approach — all suitable for a pure white studio background.
+
+Respond ONLY with a valid JSON array. No markdown, no explanation. Example format:
+[
+  {"label": "أمامي كلاسيكي", "concept": "..."},
+  {"label": "زاوية 3/4 راقية", "concept": "..."},
+  {"label": "علوي فلات لاي", "concept": "..."},
+  {"label": "تفاصيل مقرّبة", "concept": "..."}
+]
+
+Rules:
+- "label" must be a short Arabic name (2-4 words)
+- "concept" must be 1-2 sentences in English describing the unique angle, composition, and lighting style
+- Each concept must be visually distinct from the others
+- All concepts must use a pure white background`;
 
 router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
   try {
@@ -455,21 +464,62 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       return;
     }
 
-    const imageParts = files.map((f) => ({
+    const gptImages = files.slice(0, 4).map((f) => ({
+      type: "image_url" as const,
+      image_url: {
+        url: `data:${f.mimetype || "image/jpeg"};base64,${f.buffer.toString("base64")}`,
+        detail: "high" as const,
+      },
+    }));
+
+    const geminiImageParts = files.map((f) => ({
       inlineData: {
         data: f.buffer.toString("base64"),
         mimeType: f.mimetype || "image/jpeg",
       },
     }));
 
+    // ── Stage 1: GPT picks 4 unique concepts based on the actual product ──────
+    const conceptResponse = await openai.chat.completions.create({
+      model: "gpt-5.2",
+      max_completion_tokens: 512,
+      messages: [
+        {
+          role: "user",
+          content: [{ type: "text", text: CONCEPT_PICKER_PROMPT }, ...gptImages],
+        },
+      ],
+    });
+
+    let concepts: Array<{ label: string; concept: string }> = [];
+    try {
+      const raw = conceptResponse.choices[0]?.message?.content ?? "[]";
+      const clean = raw.replace(/```json|```/g, "").trim();
+      concepts = JSON.parse(clean);
+    } catch {
+      concepts = [
+        { label: "أمامي كلاسيكي", concept: "Straight front-facing hero shot, product centered on white, overhead soft lighting." },
+        { label: "زاوية 3/4 راقية", concept: "Elegant 3/4 angle showing depth, split soft-box lighting, premium feel." },
+        { label: "علوي فلات لاي", concept: "Overhead top-down flat-lay, perfectly even diffused light, minimal Scandinavian style." },
+        { label: "تفاصيل مقرّبة", concept: "Close-up macro shot filling the frame, razor-sharp focus on texture and label." },
+      ];
+    }
+    if (concepts.length < 4) {
+      while (concepts.length < 4) concepts.push({ label: `نموذج ${concepts.length + 1}`, concept: "Standard white studio product shot." });
+    }
+    const finalConcepts = concepts.slice(0, 4);
+
+    // ── Stage 2: Gemini generates each image with its unique concept ──────────
     const results = await Promise.allSettled(
-      PHOTO_CONCEPTS.map(async (concept) => {
+      finalConcepts.map(async (c, i) => {
+        const prompt = `${PHOTO_QUALITY_RULES}\n\nPhotography concept for this image: ${c.concept}`;
+
         const response = await ai.models.generateContent({
           model: "gemini-2.5-flash-image",
           contents: [
             {
               role: "user",
-              parts: [...imageParts, { text: PHOTO_PROMPT }],
+              parts: [...geminiImageParts, { text: prompt }],
             },
           ],
           config: {
@@ -485,15 +535,15 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
         const data = (imgPart as any)?.inlineData?.data as string | undefined;
         if (!data) throw new Error("No image data returned");
 
-        return { key: concept.key, label: concept.label, b64Image: data };
+        return { key: `model-${i + 1}`, label: c.label, b64Image: data };
       })
     );
 
     const photos = results.map((r, i) => {
       if (r.status === "fulfilled") return r.value;
       return {
-        key: PHOTO_CONCEPTS[i].key,
-        label: PHOTO_CONCEPTS[i].label,
+        key: `model-${i + 1}`,
+        label: finalConcepts[i]?.label ?? `نموذج ${i + 1}`,
         b64Image: null as string | null,
         error: (r.reason as Error)?.message ?? "Generation failed",
       };
