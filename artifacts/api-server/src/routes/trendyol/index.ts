@@ -432,31 +432,38 @@ ${countryCodeHints}`;
 });
 
 // ── AI Photo Generation ──────────────────────────────────────────────────────
+
+/**
+ * Shared quality suffix appended to every concept prompt.
+ * Enforces consistent fidelity, Trendyol-readiness, and product integrity.
+ */
+const BASE_PROMPT_SUFFIX = `Keep the product shape, size, color, material, and details exactly the same. Create a professional e-commerce studio photo with soft balanced lighting, realistic shadows, sharp focus, high detail, and clean commercial look suitable for Trendyol. Do not change the product design. Do not alter any text or labels visible on the product. Show only one photo in one frame.`;
+
 const PHOTO_CONCEPTS = [
   {
     key: "amazon",
     label: "Amazon",
-    prompt: `Product photography in Amazon marketplace style: pure white background (#FFFFFF), product perfectly centered, soft natural drop shadow directly beneath the product, ultra-sharp details, even studio lighting with no harsh shadows, slight 3/4 angle view. Professional e-commerce photo.`,
+    conceptPrompt: `Amazon marketplace studio style: pure white seamless backdrop, product perfectly centered, soft uniform overhead studio lighting, subtle natural drop shadow directly beneath, ultra-sharp focus on every detail, clean minimal presentation — the gold standard for American e-commerce product photography.`,
   },
   {
     key: "ikea",
     label: "IKEA",
-    prompt: `Product photography in IKEA Scandinavian lifestyle style: warm light wood surface, soft natural window light from the left, minimal Scandinavian props (small plant, neutral linen cloth), clean off-white background, calm and inviting mood, professional interior photography style.`,
+    conceptPrompt: `IKEA Scandinavian lifestyle style: warm light pine wood surface, soft natural daylight streaming from the left, a single small potted plant placed beside the product, clean bright off-white background, calm Nordic atmosphere — the friendly home-goods aesthetic of the Swedish retail giant.`,
   },
   {
     key: "luxury",
-    label: "فاخر",
-    prompt: `Product photography in luxury editorial style: dark polished marble surface, dramatic side-lighting with a single strong light source creating elegant shadows, subtle gold accent elements in the background, deep rich background tones, premium high-end fashion magazine aesthetic.`,
+    label: "Zara / فاخر",
+    conceptPrompt: `Zara Home luxury editorial style: dark polished slate or marble surface, dramatic single-source side lighting sculpting deep elegant shadows, muted deep-toned background with subtle gold accent reflections, premium fashion-magazine atmosphere — sophisticated European luxury brand aesthetic.`,
   },
   {
-    key: "japanese",
-    label: "ياباني",
-    prompt: `Product photography in Japanese minimalist Muji style: very light off-white paper background, generous negative space around the product, subtle zen props (smooth stone, dried flower), soft diffused light with no harsh shadows, calm meditative mood, simple elegant composition.`,
+    key: "muji",
+    label: "Muji / ياباني",
+    conceptPrompt: `Muji Japanese minimalist style: crisp white textured paper background, generous empty negative space, product placed slightly off-center following the rule of thirds, one small smooth river pebble or dried grass stem as a single prop, perfectly even diffused soft light with no harsh shadows — serene Japanese simplicity.`,
   },
   {
-    key: "instagram",
-    label: "إنستغرام",
-    prompt: `Product photography in Instagram lifestyle flat-lay style: colourful vibrant background with trendy pastel props arranged around the product, overhead top-down shot, playful creative composition, bright airy tones, cheerful modern aesthetic, social media ready.`,
+    key: "lifestyle",
+    label: "Lifestyle / إنستغرام",
+    conceptPrompt: `Instagram lifestyle flat-lay style: soft pastel gradient background (blush, sage, or sky-blue), overhead top-down composition, cheerful trendy props arranged loosely around the product (ribbon, small flowers, colourful confetti), bright high-key lighting, vibrant fresh Gen-Z social-media aesthetic.`,
   },
 ] as const;
 
@@ -503,20 +510,24 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       return;
     }
 
-    // ── Step 2: Generate 5 styled images concurrently with DALL-E 3 ──────────
+    // ── Step 2: Generate 5 styled images concurrently with gpt-image-1 ───────
     const results = await Promise.allSettled(
       PHOTO_CONCEPTS.map(async (concept) => {
-        const fullPrompt = `${productDescription}\n\n${concept.prompt}\n\nIMPORTANT: Keep the product's exact shape, proportions, color, material, and design details identical to the description above. Do not alter the product design in any way. Show only this one product. No text or watermarks.`;
+        // Build the full prompt: product description + concept style + shared quality rules
+        const fullPrompt = [
+          productDescription,
+          `\nStyle concept (${concept.label}): ${concept.conceptPrompt}`,
+          `\n${BASE_PROMPT_SUFFIX}`,
+        ].join("\n");
 
         const imgResponse = await openai.images.generate({
-          model: "dall-e-3",
+          model: "gpt-image-1",
           prompt: fullPrompt,
           n: 1,
           size: "1024x1024",
-          response_format: "b64_json",
-          quality: "standard",
         });
 
+        // gpt-image-1 always returns base64 (response_format is not configurable)
         const b64 = imgResponse.data?.[0]?.b64_json;
         if (!b64) throw new Error("No image data returned");
 

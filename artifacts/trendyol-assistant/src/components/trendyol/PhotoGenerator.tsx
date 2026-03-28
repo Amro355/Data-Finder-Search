@@ -13,11 +13,11 @@ import { GeneratedPhoto } from "@/types/trendyol";
 import { cn } from "@/lib/utils";
 
 const CONCEPT_COLORS: Record<string, string> = {
-  amazon: "bg-yellow-100 text-yellow-800 border-yellow-200",
-  ikea:   "bg-blue-100  text-blue-800  border-blue-200",
-  luxury: "bg-purple-100 text-purple-800 border-purple-200",
-  japanese: "bg-stone-100 text-stone-700 border-stone-200",
-  instagram: "bg-pink-100 text-pink-800 border-pink-200",
+  amazon:    "bg-yellow-100 text-yellow-800 border-yellow-200",
+  ikea:      "bg-blue-100  text-blue-800  border-blue-200",
+  luxury:    "bg-purple-100 text-purple-800 border-purple-200",
+  muji:      "bg-stone-100 text-stone-700 border-stone-200",
+  lifestyle: "bg-pink-100 text-pink-800 border-pink-200",
 };
 
 function downloadImage(dataUrl: string, label: string) {
@@ -129,9 +129,9 @@ function LoadingCard({ label, conceptKey }: LoadingCardProps) {
 const CONCEPTS = [
   { key: "amazon",    label: "Amazon" },
   { key: "ikea",     label: "IKEA" },
-  { key: "luxury",   label: "فاخر" },
-  { key: "japanese", label: "ياباني" },
-  { key: "instagram",label: "إنستغرام" },
+  { key: "luxury",   label: "Zara / فاخر" },
+  { key: "muji",     label: "Muji / ياباني" },
+  { key: "lifestyle", label: "Lifestyle / إنستغرام" },
 ];
 
 interface PhotoGeneratorProps {
