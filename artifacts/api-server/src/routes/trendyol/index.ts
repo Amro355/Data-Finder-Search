@@ -519,7 +519,7 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
           quality: "standard",
         });
 
-        const b64 = imgResponse.data[0]?.b64_json;
+        const b64 = imgResponse.data?.[0]?.b64_json;
         if (!b64) throw new Error("No image data returned");
 
         return {
