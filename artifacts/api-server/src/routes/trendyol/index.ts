@@ -435,11 +435,35 @@ ${countryCodeHints}`;
 
 // ── AI Photo Generation ──────────────────────────────────────────────────────
 
-const PHOTO_PROMPT = `Keep the product shape, size, color, material, and details exactly the same. Create a professional e-commerce studio photo with a pure white background, soft balanced lighting, realistic shadows, sharp focus, high detail, and a clean commercial look suitable for Trendyol. Do not change the product design
-Give me several ideas inspired by global stores, and make each image a different concept.
-DONT CHANGE ARABIC WORD`;
-
-const PHOTO_COUNT = 5;
+const PHOTO_CONCEPTS = [
+  {
+    key: "box-closed",
+    label: "العلبة فقط",
+    prompt: `Use the attached reference image and keep the product box shape, size, color, material, printed details, and proportions exactly the same.
+Create a professional e-commerce studio photo of the box alone, centered in one frame, on a pure white background with soft balanced lighting, realistic shadow, sharp focus, high detail, and a clean commercial look suitable for Trendyol.
+The concept should feel like a global marketplace main image, minimal and clean like Amazon-style product photography.
+Do not change the product design, do not add or remove any elements, and do not alter, translate, blur, or replace any Arabic words on the packaging.
+Show only one photo in one frame.`,
+  },
+  {
+    key: "box-open",
+    label: "العلبة مفتوحة",
+    prompt: `Use the attached reference image and keep the product box shape, size, color, material, printed details, and all Arabic words exactly the same.
+Create a professional e-commerce studio photo showing the box open in a single frame, on a pure white background with soft balanced lighting, realistic shadows, sharp focus, high detail, and a clean premium commercial style suitable for Trendyol.
+The concept should feel like a refined global retail presentation, minimal and polished like Apple-style studio packaging photography.
+Do not change the packaging structure, do not redesign the box, and do not modify any Arabic text in any way.
+Show only one photo in one frame.`,
+  },
+  {
+    key: "carton-set",
+    label: "الكرتون مع العلبة مفتوحة ومغلقة",
+    prompt: `Use the attached reference image and keep the carton, the product box, the shape, size, color, material, printed details, and all Arabic words exactly the same.
+Create a professional e-commerce studio photo in one single frame showing the carton together with one open box and one closed box, arranged neatly on a pure white background with soft balanced lighting, realistic shadows, sharp focus, high detail, and a clean commercial look suitable for Trendyol.
+The concept should feel like a premium global store presentation, organized and elegant like modern Sephora or high-end retail packaging photography.
+Do not change the product design, do not invent extra packaging parts, and do not alter, translate, remove, or restyle any Arabic words.
+Show only one photo in one frame.`,
+  },
+];
 
 router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
   try {
@@ -458,13 +482,13 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
     }));
 
     const results = await Promise.allSettled(
-      Array.from({ length: PHOTO_COUNT }, async (_, i) => {
+      PHOTO_CONCEPTS.map(async (concept) => {
         const response = await ai.models.generateContent({
           model: "gemini-2.5-flash-image",
           contents: [
             {
               role: "user",
-              parts: [...imageParts, { text: PHOTO_PROMPT }],
+              parts: [...imageParts, { text: concept.prompt }],
             },
           ],
           config: {
@@ -480,15 +504,15 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
         const data = (imgPart as any)?.inlineData?.data as string | undefined;
         if (!data) throw new Error("No image data returned");
 
-        return { key: `photo-${i + 1}`, label: `صورة ${i + 1}`, b64Image: data };
+        return { key: concept.key, label: concept.label, b64Image: data };
       })
     );
 
     const photos = results.map((r, i) => {
       if (r.status === "fulfilled") return r.value;
       return {
-        key: `photo-${i + 1}`,
-        label: `صورة ${i + 1}`,
+        key: PHOTO_CONCEPTS[i].key,
+        label: PHOTO_CONCEPTS[i].label,
         b64Image: null as string | null,
         error: (r.reason as Error)?.message ?? "Generation failed",
       };

@@ -13,11 +13,9 @@ import { GeneratedPhoto } from "@/types/trendyol";
 import { cn } from "@/lib/utils";
 
 const CONCEPT_COLORS: Record<string, string> = {
-  "amazon-front":  "bg-yellow-100 text-yellow-800 border-yellow-200",
-  "amazon-angle":  "bg-orange-100 text-orange-800 border-orange-200",
-  "amazon-side":   "bg-amber-100  text-amber-800  border-amber-200",
-  "amazon-top":    "bg-lime-100   text-lime-800   border-lime-200",
-  "amazon-detail": "bg-cyan-100   text-cyan-800   border-cyan-200",
+  "box-closed":  "bg-yellow-100 text-yellow-800 border-yellow-200",
+  "box-open":    "bg-blue-100   text-blue-800   border-blue-200",
+  "carton-set":  "bg-purple-100 text-purple-800 border-purple-200",
 };
 
 function downloadImage(dataUrl: string, label: string) {
@@ -127,11 +125,9 @@ function LoadingCard({ label, conceptKey }: LoadingCardProps) {
 }
 
 const CONCEPTS = [
-  { key: "amazon-front",  label: "Amazon — أمامي" },
-  { key: "amazon-angle",  label: "Amazon — زاوية 3/4" },
-  { key: "amazon-side",   label: "Amazon — جانبي" },
-  { key: "amazon-top",    label: "Amazon — علوي" },
-  { key: "amazon-detail", label: "Amazon — تفاصيل" },
+  { key: "box-closed", label: "العلبة فقط" },
+  { key: "box-open",   label: "العلبة مفتوحة" },
+  { key: "carton-set", label: "الكرتون مع العلبة مفتوحة ومغلقة" },
 ];
 
 interface PhotoGeneratorProps {
@@ -240,7 +236,7 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
                 <Loader2 className="w-4 h-4 animate-spin" />
                 جاري تحليل المنتج وتوليد الصور... قد يستغرق هذا دقيقة.
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 {CONCEPTS.map(c => (
                   <LoadingCard key={c.key} label={c.label} conceptKey={c.key} />
                 ))}
@@ -275,7 +271,7 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
                 )}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 {photos!.map((photo, i) => (
                   <PhotoCard key={photo.key} photo={photo} index={i} />
                 ))}
