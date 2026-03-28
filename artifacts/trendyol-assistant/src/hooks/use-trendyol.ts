@@ -62,31 +62,30 @@ export function useAnalyzeProduct() {
   });
 }
 
+export async function fetchGeneratePhotos(images: File[]): Promise<GeneratePhotosResponse> {
+  const formData = new FormData();
+  images.slice(0, 8).forEach((img) => formData.append("images", img));
+
+  const res = await fetch("/api/trendyol/generate-photos", {
+    method: "POST",
+    body: formData,
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => null);
+    throw new Error(errorData?.error || "Failed to generate photos");
+  }
+
+  const data: GeneratePhotosResponse = await res.json();
+  data.photos = data.photos.map((p) => ({
+    ...p,
+    imageDataUrl: p.b64Image ? `data:image/png;base64,${p.b64Image}` : null,
+  }));
+  return data;
+}
+
 export function useGeneratePhotos() {
   return useMutation<GeneratePhotosResponse, Error, File[]>({
-    mutationFn: async (images: File[]) => {
-      const formData = new FormData();
-      images.slice(0, 8).forEach((img) => formData.append("images", img));
-
-      const res = await fetch("/api/trendyol/generate-photos", {
-        method: "POST",
-        body: formData,
-      });
-
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => null);
-        throw new Error(errorData?.error || "Failed to generate photos");
-      }
-
-      const data: GeneratePhotosResponse = await res.json();
-
-      // Convert raw base64 from backend to data URLs for direct use in <img>
-      data.photos = data.photos.map((p) => ({
-        ...p,
-        imageDataUrl: p.b64Image ? `data:image/png;base64,${p.b64Image}` : null,
-      }));
-
-      return data;
-    },
+    mutationFn: fetchGeneratePhotos,
   });
 }

@@ -17,9 +17,9 @@ import { Button } from "@/components/ui/button";
 import { CategoryUpload } from "@/components/trendyol/CategoryUpload";
 import { ProductGroupCard } from "@/components/trendyol/ProductGroup";
 import { ResultsTable } from "@/components/trendyol/ResultsTable";
-import { useAnalyzeProduct, useBuiltinCategories } from "@/hooks/use-trendyol";
+import { useAnalyzeProduct, useBuiltinCategories, fetchGeneratePhotos } from "@/hooks/use-trendyol";
 import { PhotoGeneratorDialog } from "@/components/trendyol/PhotoGenerator";
-import { Category, ProductGroup, TrendyolProduct } from "@/types/trendyol";
+import { Category, ProductGroup, TrendyolProduct, GeneratedPhoto } from "@/types/trendyol";
 import { useToast } from "@/hooks/use-toast";
 
 export default function Home() {
@@ -28,6 +28,7 @@ export default function Home() {
   const [customCategoryLoaded, setCustomCategoryLoaded] = useState(false);
   const [analyzingAll, setAnalyzingAll] = useState(false);
   const [photoDialogOpen, setPhotoDialogOpen] = useState(false);
+  const [generatingAllPhotos, setGeneratingAllPhotos] = useState(false);
   const { toast } = useToast();
   const analyzeMutation = useAnalyzeProduct();
   const { data: builtinData, isLoading: loadingBuiltin } = useBuiltinCategories();
@@ -141,6 +142,33 @@ export default function Home() {
       title: "اكتمل التحليل",
       description: `تم تحليل ${done} منتج بنجاح.`,
     });
+  };
+
+  const handleGenerateAllPhotos = async () => {
+    const withImages = groups.filter(g => g.images.length > 0);
+    if (withImages.length === 0) return;
+
+    setGeneratingAllPhotos(true);
+    setGroups(prev => prev.map(g =>
+      g.images.length > 0 ? { ...g, photosStatus: 'generating', photos: null, photosError: undefined } : g
+    ));
+
+    for (const group of withImages) {
+      try {
+        const result = await fetchGeneratePhotos(group.images);
+        setGroups(prev => prev.map(g =>
+          g.id === group.id ? { ...g, photosStatus: 'done', photos: result.photos } : g
+        ));
+      } catch (err) {
+        const msg = (err as Error)?.message ?? "فشل التوليد";
+        setGroups(prev => prev.map(g =>
+          g.id === group.id ? { ...g, photosStatus: 'error', photosError: msg } : g
+        ));
+      }
+    }
+
+    setGeneratingAllPhotos(false);
+    toast({ title: "اكتمل توليد الصور", description: `تم توليد صور ${withImages.length} منتج.` });
   };
 
   const buildExportRows = (completedGroups: ProductGroup[]) =>
@@ -379,16 +407,64 @@ export default function Home() {
                 <Button
                   size="lg"
                   variant="outline"
-                  onClick={() => setPhotoDialogOpen(true)}
+                  onClick={handleGenerateAllPhotos}
+                  disabled={generatingAllPhotos}
                   className="rounded-full px-8 h-12 text-base hover:-translate-y-0.5 transition-all gap-3 border-2"
                 >
-                  <Camera className="w-5 h-5" />
-                  توليد صور احترافية للكل
+                  {generatingAllPhotos ? (
+                    <><Loader2 className="w-5 h-5 animate-spin" />جاري توليد الصور...</>
+                  ) : (
+                    <><Camera className="w-5 h-5" />توليد صور احترافية لجميع المنتجات</>
+                  )}
                 </Button>
               )}
             </div>
           )}
         </section>
+
+        {/* Batch photo results — one row per product */}
+        {groups.some(g => g.photosStatus === 'generating' || g.photosStatus === 'done' || g.photosStatus === 'error') && (
+          <section className="space-y-5">
+            <div className="flex items-center gap-3">
+              <span className="flex items-center justify-center w-8 h-8 rounded-full bg-primary text-primary-foreground font-bold font-display text-sm">
+                <Camera className="w-4 h-4" />
+              </span>
+              <h3 className="text-xl font-bold">الصور الاحترافية المولّدة</h3>
+            </div>
+            <div className="space-y-6">
+              {groups.filter(g => g.photosStatus).map(group => (
+                <div key={group.id} className="rounded-2xl border bg-card p-4 space-y-3">
+                  <p className="font-semibold text-sm">{group.data?.title ?? group.name}</p>
+                  {group.photosStatus === 'generating' && (
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      جاري التوليد...
+                    </div>
+                  )}
+                  {group.photosStatus === 'error' && (
+                    <p className="text-xs text-destructive">{group.photosError}</p>
+                  )}
+                  {group.photosStatus === 'done' && group.photos && (
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                      {group.photos.map(photo => (
+                        <div key={photo.key} className="space-y-1">
+                          {photo.imageDataUrl ? (
+                            <a href={photo.imageDataUrl} download={`${group.name}-${photo.label}.png`}>
+                              <img src={photo.imageDataUrl} alt={photo.label} className="w-full aspect-[9/16] object-cover rounded-xl border hover:opacity-90 transition-opacity cursor-pointer" />
+                            </a>
+                          ) : (
+                            <div className="w-full aspect-[9/16] rounded-xl border bg-muted flex items-center justify-center text-xs text-muted-foreground text-center p-2">فشل</div>
+                          )}
+                          <p className="text-xs text-center text-muted-foreground truncate">{photo.label}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Results */}
         {hasCompleted && (

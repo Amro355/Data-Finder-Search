@@ -73,4 +73,7 @@ export interface ProductGroup {
   status: ProductGroupStatus;
   data?: TrendyolProduct;
   error?: string;
+  photos?: GeneratedPhoto[] | null;
+  photosStatus?: 'idle' | 'generating' | 'done' | 'error';
+  photosError?: string;
 }
