@@ -435,7 +435,9 @@ ${countryCodeHints}`;
 
 // ── AI Photo Generation ──────────────────────────────────────────────────────
 
-const PHOTO_PROMPT = `Keep the product shape, size, color, material, and details exactly the same. Create a professional e-commerce studio photo with a pure white background, soft balanced lighting, realistic shadows, sharp focus, high detail, and clean commercial look suitable for Trendyol. Do not change the product design لاتغير الكلمات العربية Show only one photo in one frame.`;
+const PHOTO_PROMPT = `Keep the product shape, size, color, material, and details exactly the same. Create a professional e-commerce studio photo with a pure white background, soft balanced lighting, realistic shadows, sharp focus, high detail, and a clean commercial look suitable for Trendyol. Do not change the product design
+Give me several ideas inspired by global stores, and make each image a different concept.
+DONT CHANGE ARABIC WORD`;
 
 const PHOTO_COUNT = 5;
 
