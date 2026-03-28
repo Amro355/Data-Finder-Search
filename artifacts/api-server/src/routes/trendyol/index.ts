@@ -441,29 +441,29 @@ const BASE_PROMPT_SUFFIX = `Keep the product shape, size, color, material, and d
 
 const PHOTO_CONCEPTS = [
   {
-    key: "amazon",
-    label: "Amazon",
-    conceptPrompt: `Amazon marketplace studio style: pure white seamless backdrop, product perfectly centered, soft uniform overhead studio lighting, subtle natural drop shadow directly beneath, ultra-sharp focus on every detail, clean minimal presentation — the gold standard for American e-commerce product photography.`,
+    key: "amazon-front",
+    label: "Amazon — أمامي",
+    conceptPrompt: `Amazon marketplace style — straight front-facing view: pure white seamless backdrop, product perfectly centered and facing the camera directly, soft uniform overhead studio lighting with no harsh shadows, subtle soft drop shadow beneath the product, ultra-sharp detail. Classic American e-commerce hero shot.`,
   },
   {
-    key: "ikea",
-    label: "IKEA",
-    conceptPrompt: `IKEA Scandinavian lifestyle style: warm light pine wood surface, soft natural daylight streaming from the left, a single small potted plant placed beside the product, clean bright off-white background, calm Nordic atmosphere — the friendly home-goods aesthetic of the Swedish retail giant.`,
+    key: "amazon-angle",
+    label: "Amazon — زاوية 3/4",
+    conceptPrompt: `Amazon marketplace style — 3/4 angle view: pure white seamless backdrop, product rotated to a slight three-quarter angle to show depth and side details, balanced soft bilateral studio lighting highlighting texture and form, subtle drop shadow, sharp focus throughout.`,
   },
   {
-    key: "luxury",
-    label: "Zara / فاخر",
-    conceptPrompt: `Zara Home luxury editorial style: dark polished slate or marble surface, dramatic single-source side lighting sculpting deep elegant shadows, muted deep-toned background with subtle gold accent reflections, premium fashion-magazine atmosphere — sophisticated European luxury brand aesthetic.`,
+    key: "amazon-side",
+    label: "Amazon — جانبي",
+    conceptPrompt: `Amazon marketplace style — clean side profile view: pure white seamless backdrop, product shown from a clean 90-degree side angle, even soft studio light from both sides, delicate drop shadow, ultra-crisp rendering of silhouette and side texture details.`,
   },
   {
-    key: "muji",
-    label: "Muji / ياباني",
-    conceptPrompt: `Muji Japanese minimalist style: crisp white textured paper background, generous empty negative space, product placed slightly off-center following the rule of thirds, one small smooth river pebble or dried grass stem as a single prop, perfectly even diffused soft light with no harsh shadows — serene Japanese simplicity.`,
+    key: "amazon-top",
+    label: "Amazon — علوي",
+    conceptPrompt: `Amazon marketplace style — overhead top-down flat-lay: pure white seamless backdrop, product photographed directly from above at 90 degrees, perfectly even flat diffused lighting with no shadows, product centered, great for showing the full face or top surface of the item.`,
   },
   {
-    key: "lifestyle",
-    label: "Lifestyle / إنستغرام",
-    conceptPrompt: `Instagram lifestyle flat-lay style: soft pastel gradient background (blush, sage, or sky-blue), overhead top-down composition, cheerful trendy props arranged loosely around the product (ribbon, small flowers, colourful confetti), bright high-key lighting, vibrant fresh Gen-Z social-media aesthetic.`,
+    key: "amazon-detail",
+    label: "Amazon — تفاصيل",
+    conceptPrompt: `Amazon marketplace style — close-up detail shot: pure white seamless backdrop, camera zoomed in to fill the frame with the product, macro-style sharp focus showing material texture, surface finish, and fine details, soft uniform studio lighting, clean professional presentation.`,
   },
 ] as const;
 

@@ -13,11 +13,11 @@ import { GeneratedPhoto } from "@/types/trendyol";
 import { cn } from "@/lib/utils";
 
 const CONCEPT_COLORS: Record<string, string> = {
-  amazon:    "bg-yellow-100 text-yellow-800 border-yellow-200",
-  ikea:      "bg-blue-100  text-blue-800  border-blue-200",
-  luxury:    "bg-purple-100 text-purple-800 border-purple-200",
-  muji:      "bg-stone-100 text-stone-700 border-stone-200",
-  lifestyle: "bg-pink-100 text-pink-800 border-pink-200",
+  "amazon-front":  "bg-yellow-100 text-yellow-800 border-yellow-200",
+  "amazon-angle":  "bg-orange-100 text-orange-800 border-orange-200",
+  "amazon-side":   "bg-amber-100  text-amber-800  border-amber-200",
+  "amazon-top":    "bg-lime-100   text-lime-800   border-lime-200",
+  "amazon-detail": "bg-cyan-100   text-cyan-800   border-cyan-200",
 };
 
 function downloadImage(dataUrl: string, label: string) {
@@ -127,11 +127,11 @@ function LoadingCard({ label, conceptKey }: LoadingCardProps) {
 }
 
 const CONCEPTS = [
-  { key: "amazon",    label: "Amazon" },
-  { key: "ikea",     label: "IKEA" },
-  { key: "luxury",   label: "Zara / فاخر" },
-  { key: "muji",     label: "Muji / ياباني" },
-  { key: "lifestyle", label: "Lifestyle / إنستغرام" },
+  { key: "amazon-front",  label: "Amazon — أمامي" },
+  { key: "amazon-angle",  label: "Amazon — زاوية 3/4" },
+  { key: "amazon-side",   label: "Amazon — جانبي" },
+  { key: "amazon-top",    label: "Amazon — علوي" },
+  { key: "amazon-detail", label: "Amazon — تفاصيل" },
 ];
 
 interface PhotoGeneratorProps {
@@ -225,7 +225,7 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
           {/* Info / action row */}
           {!hasResult && !isLoading && (
             <div className="rounded-xl bg-muted/50 border p-4 text-sm text-muted-foreground leading-relaxed space-y-2">
-              <p>سيقوم الذكاء الاصطناعي بتحليل صورة منتجك وتوليد <strong className="text-foreground">5 صور استوديو احترافية</strong> بأنماط مختلفة جاهزة للنشر على Trendyol.</p>
+              <p>سيقوم الذكاء الاصطناعي بتحليل صورة منتجك وتوليد <strong className="text-foreground">5 صور Amazon استوديو احترافية</strong> بخلفية بيضاء من زوايا مختلفة — جاهزة للنشر على Trendyol.</p>
               <div className="flex flex-wrap gap-2 pt-1">
                 {CONCEPTS.map(c => (
                   <Badge key={c.key} variant="outline" className={cn("text-xs border", CONCEPT_COLORS[c.key])}>
