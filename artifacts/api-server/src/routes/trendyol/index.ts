@@ -469,10 +469,14 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       return;
     }
 
-    // Use the first image for product description
-    const primaryFile = files[0];
-    const primaryBase64 = primaryFile.buffer.toString("base64");
-    const primaryMime = primaryFile.mimetype || "image/jpeg";
+    // Use up to 3 images for a richer product description (multiple angles)
+    const descImages = files.slice(0, 3).map((f) => ({
+      type: "image_url" as const,
+      image_url: {
+        url: `data:${f.mimetype || "image/jpeg"};base64,${f.buffer.toString("base64")}`,
+        detail: "high" as const,
+      },
+    }));
 
     // ── Step 1: Describe the product precisely using GPT vision ───────────────
     const descResponse = await openai.chat.completions.create({
@@ -484,15 +488,9 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
           content: [
             {
               type: "text",
-              text: `Look at this product image and write a precise visual description of the product for an AI image generator. Focus on: exact shape, size proportions, material, texture, color(s), surface finish, any visible text or logo, and key design details. Be specific and objective. Write only the description, no extra text. Example format: "A [shape] [product type] made of [material], [color], with [specific details]..."`,
+              text: `Look at these product image(s) (possibly multiple angles) and write a precise visual description of the product for an AI image generator. Focus on: exact shape, size proportions, material, texture, color(s), surface finish, any visible text or logo, and key design details. Be specific and objective. Write only the description, no extra text. Example format: "A [shape] [product type] made of [material], [color], with [specific details]..."`,
             },
-            {
-              type: "image_url",
-              image_url: {
-                url: `data:${primaryMime};base64,${primaryBase64}`,
-                detail: "high",
-              },
-            },
+            ...descImages,
           ],
         },
       ],
@@ -525,7 +523,7 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
         return {
           key: concept.key,
           label: concept.label,
-          imageDataUrl: `data:image/png;base64,${b64}`,
+          b64Image: b64,
         };
       })
     );
@@ -535,7 +533,7 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       return {
         key: PHOTO_CONCEPTS[i].key,
         label: PHOTO_CONCEPTS[i].label,
-        imageDataUrl: null,
+        b64Image: null as string | null,
         error: (r.reason as Error)?.message ?? "Generation failed",
       };
     });

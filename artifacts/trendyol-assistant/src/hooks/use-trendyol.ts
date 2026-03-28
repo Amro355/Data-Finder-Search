@@ -66,7 +66,7 @@ export function useGeneratePhotos() {
   return useMutation<GeneratePhotosResponse, Error, File[]>({
     mutationFn: async (images: File[]) => {
       const formData = new FormData();
-      images.slice(0, 4).forEach((img) => formData.append("images", img));
+      images.slice(0, 8).forEach((img) => formData.append("images", img));
 
       const res = await fetch("/api/trendyol/generate-photos", {
         method: "POST",
@@ -78,7 +78,15 @@ export function useGeneratePhotos() {
         throw new Error(errorData?.error || "Failed to generate photos");
       }
 
-      return res.json();
+      const data: GeneratePhotosResponse = await res.json();
+
+      // Convert raw base64 from backend to data URLs for direct use in <img>
+      data.photos = data.photos.map((p) => ({
+        ...p,
+        imageDataUrl: p.b64Image ? `data:image/png;base64,${p.b64Image}` : null,
+      }));
+
+      return data;
     },
   });
 }
