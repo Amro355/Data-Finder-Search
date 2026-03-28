@@ -438,33 +438,33 @@ ${countryCodeHints}`;
  * Shared quality suffix appended to every concept prompt.
  * Enforces consistent fidelity, Trendyol-readiness, and product integrity.
  */
-const BASE_PROMPT_SUFFIX = `Keep the product shape, size, color, material, and details exactly the same. Create a professional e-commerce studio photo with soft balanced lighting, realistic shadows, sharp focus, high detail, and clean commercial look suitable for Trendyol. Do not change the product design. Do not alter any text or labels visible on the product. Show only one photo in one frame.`;
+const BASE_PROMPT_SUFFIX = `Keep the product shape, size, color, material, and details exactly the same. Create a professional e-commerce studio photo with a pure white background, soft balanced lighting, realistic shadows, sharp focus, high detail, and clean commercial look suitable for Trendyol. Do not change the product design لاتغير الكلمات العربية Show only one photo in one frame.`;
 
 const PHOTO_CONCEPTS = [
   {
-    key: "amazon-front",
-    label: "Amazon — أمامي",
-    conceptPrompt: `Amazon marketplace style — straight front-facing view: pure white seamless backdrop, product perfectly centered and facing the camera directly, soft uniform overhead studio lighting with no harsh shadows, subtle soft drop shadow beneath the product, ultra-sharp detail. Classic American e-commerce hero shot.`,
+    key: "amazon-hero",
+    label: "Amazon — بطولي أمامي",
+    conceptPrompt: `Amazon.com hero shot style: product centered dead-straight facing the camera on a pure white seamless backdrop, soft overhead diffused studio lighting, gentle gradient drop shadow beneath, ultra-crisp edge-to-edge sharpness. The quintessential American e-commerce main image — product fills 85% of the frame, zero props, zero distractions.`,
   },
   {
-    key: "amazon-angle",
-    label: "Amazon — زاوية 3/4",
-    conceptPrompt: `Amazon marketplace style — 3/4 angle view: pure white seamless backdrop, product rotated to a slight three-quarter angle to show depth and side details, balanced soft bilateral studio lighting highlighting texture and form, subtle drop shadow, sharp focus throughout.`,
+    key: "apple-minimal",
+    label: "Apple — زاوية راقية",
+    conceptPrompt: `Apple Store product photography style: elegant 3/4 elevated angle showing the product from slightly above and to one side, pure white infinity backdrop, dramatic split soft-box lighting that creates a single refined shadow, premium Retina-quality sharpness emphasizing materials and craftsmanship. Minimalist luxury feel — product tells its own story.`,
   },
   {
-    key: "amazon-side",
-    label: "Amazon — جانبي",
-    conceptPrompt: `Amazon marketplace style — clean side profile view: pure white seamless backdrop, product shown from a clean 90-degree side angle, even soft studio light from both sides, delicate drop shadow, ultra-crisp rendering of silhouette and side texture details.`,
+    key: "ikea-flatlay",
+    label: "IKEA — فلات لاي علوي",
+    conceptPrompt: `IKEA catalogue overhead flat-lay style: product photographed straight from above on a pure white surface, perfectly even diffused Scandinavian-style natural soft light with zero harsh shadows, product centered and fully visible from top, clean symmetrical composition. Ideal for showing the full top surface or face of the item.`,
   },
   {
-    key: "amazon-top",
-    label: "Amazon — علوي",
-    conceptPrompt: `Amazon marketplace style — overhead top-down flat-lay: pure white seamless backdrop, product photographed directly from above at 90 degrees, perfectly even flat diffused lighting with no shadows, product centered, great for showing the full face or top surface of the item.`,
+    key: "sephora-side",
+    label: "Sephora — جانبي فاخر",
+    conceptPrompt: `Sephora / luxury beauty brand side-profile style: clean 90-degree side view on a pure white seamless backdrop, dual soft-box lighting from both sides creating a beautiful rimlight effect that traces the product silhouette, subtle reflection on the surface beneath, sharp focus on the product's side details, packaging, and texture. Elegant and editorial.`,
   },
   {
-    key: "amazon-detail",
-    label: "Amazon — تفاصيل",
-    conceptPrompt: `Amazon marketplace style — close-up detail shot: pure white seamless backdrop, camera zoomed in to fill the frame with the product, macro-style sharp focus showing material texture, surface finish, and fine details, soft uniform studio lighting, clean professional presentation.`,
+    key: "macro-detail",
+    label: "Noon — تفاصيل مقرّبة",
+    conceptPrompt: `Noon.com close-up detail shot style: camera zoomed in to fill the frame with the product, macro photography revealing every surface texture, material grain, print detail, and finish quality, pure white backdrop, perfectly even flat studio lighting for accurate color representation, razor-sharp depth of field. Builds buyer confidence through full transparency of quality.`,
   },
 ] as const;
 
