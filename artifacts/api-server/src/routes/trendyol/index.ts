@@ -467,7 +467,7 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       return;
     }
 
-    const imageParts = files.slice(0, 3).map((f) => ({
+    const imageParts = files.map((f) => ({
       inlineData: {
         data: f.buffer.toString("base64"),
         mimeType: f.mimetype || "image/jpeg",
