@@ -11,6 +11,10 @@ import {
   Settings2,
   KeyRound,
   Save,
+  Download,
+  Terminal,
+  Copy,
+  AlertTriangle,
 } from "lucide-react";
 import {
   Dialog,
@@ -52,16 +56,13 @@ function SettingsDialog({ open, onOpenChange, onSaved }: SettingsDialogProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
-      if (!res.ok) {
-        const j = await res.json().catch(() => ({ error: "خطأ" }));
-        setError((j as { error?: string }).error ?? "فشل الحفظ");
-        return;
-      }
-      const j = await res.json() as { supplierId: string };
-      onSaved({ configured: true, supplierId: j.supplierId });
+      const data = await res.json() as { supplierId?: string; configured?: boolean; error?: string };
+      if (!res.ok) { setError(data.error ?? "فشل الحفظ"); return; }
+      onSaved({ configured: true, supplierId: data.supplierId ?? form.supplierId });
       onOpenChange(false);
-    } catch {
-      setError("تعذّر الاتصال بالخادم");
+      setForm({ supplierId: "", apiKey: "", apiSecret: "", integrationRef: "" });
+    } catch (e) {
+      setError((e as Error).message);
     } finally {
       setSaving(false);
     }
@@ -72,39 +73,35 @@ function SettingsDialog({ open, onOpenChange, onSaved }: SettingsDialogProps) {
       <DialogContent className="max-w-md" dir="rtl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <KeyRound className="w-5 h-5 text-[#FF6000]" />
-            إعدادات Trendyol API
+            <KeyRound className="w-5 h-5" /> إعدادات Trendyol API
           </DialogTitle>
           <DialogDescription>
-            أدخل بيانات الاعتماد مرة واحدة؛ تُحفظ بأمان على الخادم ولن تُعرض مجدداً.
+            أدخل بيانات الاتصال بـ Trendyol Seller API مرة واحدة وسيتم تخزينها بأمان.
           </DialogDescription>
         </DialogHeader>
-
         <div className="space-y-4 mt-2">
           <div className="space-y-1.5">
             <Label htmlFor="supplierId">Supplier ID</Label>
-            <Input id="supplierId" placeholder="مثال: 1234567" value={form.supplierId}
+            <Input id="supplierId" placeholder="1234567" value={form.supplierId}
               onChange={e => setForm(p => ({ ...p, supplierId: e.target.value }))} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="apiKey">API Key</Label>
+            <Input id="apiKey" placeholder="xxxxxxxxxxxxxxxx" value={form.apiKey}
+              onChange={e => setForm(p => ({ ...p, apiKey: e.target.value }))} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="apiSecret">API Secret</Label>
+            <Input id="apiSecret" type="password" placeholder="xxxxxxxxxxxxxxxx" value={form.apiSecret}
+              onChange={e => setForm(p => ({ ...p, apiSecret: e.target.value }))} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="integrationRef">Integration Reference</Label>
             <Input id="integrationRef" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value={form.integrationRef}
               onChange={e => setForm(p => ({ ...p, integrationRef: e.target.value }))} />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="apiKey">API Key</Label>
-            <Input id="apiKey" placeholder="API Key" value={form.apiKey}
-              onChange={e => setForm(p => ({ ...p, apiKey: e.target.value }))} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="apiSecret">API Secret</Label>
-            <Input id="apiSecret" type="password" placeholder="API Secret" value={form.apiSecret}
-              onChange={e => setForm(p => ({ ...p, apiSecret: e.target.value }))} />
-          </div>
-
-          {error && <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
-
-          <Button onClick={handleSave} disabled={saving} className="w-full gap-2 bg-[#FF6000] hover:bg-[#e55500] text-white">
+          {error && <p className="text-sm text-destructive">{error}</p>}
+          <Button onClick={handleSave} disabled={saving} className="w-full gap-2">
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             حفظ البيانات
           </Button>
@@ -114,89 +111,56 @@ function SettingsDialog({ open, onOpenChange, onSaved }: SettingsDialogProps) {
   );
 }
 
-interface PublishStatusRowProps {
-  group: ProductGroup;
-}
+interface PublishStatusRowProps { group: ProductGroup }
 
 function PublishStatusRow({ group }: PublishStatusRowProps) {
   const [expanded, setExpanded] = useState(false);
-  const title = group.data?.title ?? group.name ?? "منتج";
-  const ps = group.publishStatus;
   const pr = group.publishResult;
+  const isCloudflare = pr?.error?.includes("Cloudflare");
 
   return (
-    <div className={`flex flex-col rounded-xl border px-4 py-3 gap-1.5 text-sm transition-colors ${
-      ps === "success" ? "bg-green-50 border-green-200"
-      : ps === "error" ? "bg-red-50 border-red-200"
-      : "bg-muted/40 border-muted"
+    <div className={`rounded-xl border p-3 text-sm ${
+      group.publishStatus === "success" ? "border-green-200 bg-green-50" :
+      group.publishStatus === "error" ? "border-red-200 bg-red-50" :
+      "border-muted bg-muted/30"
     }`}>
-      <div className="flex items-center gap-3">
-        {ps === "uploading" && <Loader2 className="w-4 h-4 animate-spin text-primary shrink-0" />}
-        {ps === "success" && <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />}
-        {ps === "error" && <XCircle className="w-4 h-4 text-red-500 shrink-0" />}
-        {!ps && <div className="w-4 h-4 rounded-full border-2 border-muted-foreground/30 shrink-0" />}
-
-        <span className="font-medium flex-1 truncate">{title}</span>
-
-        {ps === "uploading" && <span className="text-xs text-muted-foreground">جاري الرفع والمعالجة...</span>}
-
-        {ps === "success" && (
-          <div className="flex items-center gap-2 shrink-0">
-            {pr?.batchStatusUrl && (
-              <a
-                href={pr.batchStatusUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs text-green-700 hover:text-green-900 flex items-center gap-1 underline underline-offset-2"
-              >
-                تتبّع الدُفعة
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            )}
-            {pr?.productSearchUrl && (
-              <a
-                href={pr.productSearchUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs text-blue-700 hover:text-blue-900 flex items-center gap-1 underline underline-offset-2"
-              >
-                البحث بالباركود
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            )}
-          </div>
-        )}
-
-        {ps === "error" && (
-          <button
-            onClick={() => setExpanded(v => !v)}
-            className="text-red-500 hover:text-red-700 flex items-center gap-1 text-xs shrink-0"
-          >
-            تفاصيل {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          {group.publishStatus === "uploading" && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground shrink-0" />}
+          {group.publishStatus === "success" && <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />}
+          {group.publishStatus === "error" && <XCircle className="w-4 h-4 text-red-500 shrink-0" />}
+          <span className="font-medium truncate">{group.data?.title ?? group.name}</span>
+        </div>
+        {pr && (
+          <button onClick={() => setExpanded(v => !v)} className="shrink-0 text-muted-foreground hover:text-foreground">
+            {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </button>
         )}
       </div>
 
-      {ps === "error" && expanded && (
-        <div className="text-xs text-red-600 bg-red-100/50 rounded-lg px-3 py-2 font-mono break-all">
-          {pr?.error ?? "خطأ غير معروف"}
-          {!!pr?.details && (
-            <pre className="mt-1 whitespace-pre-wrap opacity-70">{JSON.stringify(pr.details, null, 2).slice(0, 400)}</pre>
+      {expanded && pr && (
+        <div className="mt-2 space-y-1.5 text-xs border-t pt-2">
+          {pr.error && (
+            <p className={`${isCloudflare ? "text-amber-700" : "text-red-700"} font-medium`}>
+              {isCloudflare ? "⚠ " : "✗ "}{pr.error}
+            </p>
           )}
-        </div>
-      )}
-
-      {ps === "success" && (
-        <div className="space-y-1">
-          <p className="text-xs text-green-700">
-            {pr?.imagesUploaded !== undefined ? `رُفعت ${pr.imagesUploaded} صورة · ` : ""}
-            تم إرسال الطلب إلى Trendyol للمعالجة (قد تستغرق دقائق لتظهر في لوحة التحكم)
-            {pr?.batchRequestId && (
-              <span className="mr-1 font-mono opacity-70"> #{pr.batchRequestId.slice(0, 12)}...</span>
-            )}
-          </p>
-          {pr?.warning && (
-            <p className="text-xs text-amber-700 bg-amber-50 rounded px-2 py-1">
+          {pr.batchRequestId && <p className="text-green-700">Batch ID: <span className="font-mono">{pr.batchRequestId}</span></p>}
+          {pr.barcode && <p className="text-muted-foreground">Barcode: <span className="font-mono">{pr.barcode}</span></p>}
+          {pr.batchStatusUrl && (
+            <a href={pr.batchStatusUrl} target="_blank" rel="noreferrer"
+              className="flex items-center gap-1 text-blue-600 hover:underline">
+              <ExternalLink className="w-3 h-3" /> تتبع حالة الرفع
+            </a>
+          )}
+          {pr.productSearchUrl && (
+            <a href={pr.productSearchUrl} target="_blank" rel="noreferrer"
+              className="flex items-center gap-1 text-blue-600 hover:underline">
+              <ExternalLink className="w-3 h-3" /> البحث عن المنتج على Trendyol
+            </a>
+          )}
+          {pr.warning && (
+            <p className="text-amber-700">
               ⚠ {pr.warning}
             </p>
           )}
@@ -206,12 +170,96 @@ function PublishStatusRow({ group }: PublishStatusRowProps) {
   );
 }
 
+interface PreparedPayload {
+  id: string;
+  title: string;
+  curlCommand: string;
+  payload: object;
+  imageUrls: string[];
+}
+
+interface ManualUploadDialogProps {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  payloads: PreparedPayload[];
+  onDownload: () => void;
+}
+
+function ManualUploadDialog({ open, onOpenChange, payloads, onDownload }: ManualUploadDialogProps) {
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const handleCopy = (id: string, text: string) => {
+    navigator.clipboard.writeText(text).then(() => {
+      setCopied(id);
+      setTimeout(() => setCopied(null), 2000);
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto" dir="rtl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Terminal className="w-5 h-5" /> الرفع اليدوي عبر جهازك
+          </DialogTitle>
+          <DialogDescription>
+            الصور رُفعت على الخادم. الآن نفّذ الأوامر التالية من جهازك (Mac/Linux) أو استخدم Postman.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-800 space-y-1">
+          <p className="font-semibold">⚠ مهم: استبدل القيم التالية في الأوامر</p>
+          <p><code className="bg-amber-100 px-1 rounded">YOUR_API_KEY</code> — من إعدادات Trendyol Seller Panel</p>
+          <p><code className="bg-amber-100 px-1 rounded">YOUR_API_SECRET</code> — من إعدادات Trendyol Seller Panel</p>
+        </div>
+
+        <div className="space-y-4 mt-2">
+          {payloads.map(p => (
+            <div key={p.id} className="border rounded-xl p-3 space-y-2">
+              <p className="font-semibold text-sm">{p.title}</p>
+              <div className="relative">
+                <pre className="text-xs bg-muted rounded-lg p-3 overflow-x-auto whitespace-pre-wrap break-all font-mono leading-relaxed">
+                  {p.curlCommand}
+                </pre>
+                <button
+                  onClick={() => handleCopy(p.id, p.curlCommand)}
+                  className="absolute top-2 left-2 p-1.5 rounded-md bg-background border hover:bg-muted transition-colors"
+                  title="نسخ الأمر"
+                >
+                  {copied === p.id
+                    ? <CheckCircle2 className="w-3.5 h-3.5 text-green-600" />
+                    : <Copy className="w-3.5 h-3.5" />
+                  }
+                </button>
+              </div>
+              {p.imageUrls.length > 0 && (
+                <p className="text-xs text-muted-foreground">صور مرفوعة: {p.imageUrls.length}</p>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div className="flex gap-2 pt-2 border-t">
+          <Button onClick={onDownload} className="gap-2 flex-1">
+            <Download className="w-4 h-4" />
+            تحميل الملف JSON (جميع المنتجات)
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 interface TrendyolPublisherProps {
   groups: ProductGroup[];
   onStartPublish: () => void;
   publishing: boolean;
   credentialsStatus: CredentialsStatus | null;
   onCredentialsUpdated: (status: CredentialsStatus) => void;
+  onPrepareManual: () => void;
+  preparing: boolean;
+  preparedPayloads: PreparedPayload[] | null;
+  onDownloadPayloads: () => void;
 }
 
 export function TrendyolPublisher({
@@ -220,13 +268,19 @@ export function TrendyolPublisher({
   publishing,
   credentialsStatus,
   onCredentialsUpdated,
+  onPrepareManual,
+  preparing,
+  preparedPayloads,
+  onDownloadPayloads,
 }: TrendyolPublisherProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [manualDialogOpen, setManualDialogOpen] = useState(false);
 
   const completedGroups = groups.filter(g => g.status === "done" && g.data);
   const publishingGroups = groups.filter(g => g.publishStatus);
   const successCount = groups.filter(g => g.publishStatus === "success").length;
   const errorCount = groups.filter(g => g.publishStatus === "error").length;
+  const hasCloudflareError = groups.some(g => g.publishResult?.error?.includes("Cloudflare"));
 
   return (
     <section className="space-y-4">
@@ -235,6 +289,14 @@ export function TrendyolPublisher({
         onOpenChange={setSettingsOpen}
         onSaved={onCredentialsUpdated}
       />
+      {preparedPayloads && preparedPayloads.length > 0 && (
+        <ManualUploadDialog
+          open={manualDialogOpen}
+          onOpenChange={setManualDialogOpen}
+          payloads={preparedPayloads}
+          onDownload={onDownloadPayloads}
+        />
+      )}
 
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3">
@@ -244,7 +306,7 @@ export function TrendyolPublisher({
           <h3 className="text-xl font-bold">الرفع المباشر على Trendyol</h3>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <Button
             variant="outline"
             size="sm"
@@ -316,7 +378,63 @@ export function TrendyolPublisher({
         </div>
       )}
 
-      {credentialsStatus?.configured && completedGroups.length > 0 && !publishing && publishingGroups.length === 0 && (
+      {/* Cloudflare block notice + manual upload option */}
+      {(hasCloudflareError || preparedPayloads) && (
+        <div className="rounded-2xl border-2 border-amber-200 bg-amber-50 p-4 space-y-3">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-semibold text-amber-900 text-sm">Trendyol تحجب خوادم Replit</p>
+              <p className="text-xs text-amber-800 leading-relaxed">
+                خوادم Replit محجوبة بواسطة Cloudflare من الوصول لـ Trendyol API. الحل: نُحضّر البيانات كاملة (نرفع الصور + نبني الحمولة) ثم ترفع أنت من جهازك بأمر curl واحد.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <Button
+              onClick={onPrepareManual}
+              disabled={preparing || completedGroups.length === 0}
+              variant="outline"
+              className="gap-2 border-amber-300 bg-white hover:bg-amber-50 text-amber-900"
+            >
+              {preparing ? (
+                <><Loader2 className="w-4 h-4 animate-spin" />جاري التحضير...</>
+              ) : (
+                <><Terminal className="w-4 h-4" />تحضير البيانات للرفع اليدوي</>
+              )}
+            </Button>
+
+            {preparedPayloads && preparedPayloads.length > 0 && (
+              <>
+                <Button
+                  onClick={() => setManualDialogOpen(true)}
+                  className="gap-2 bg-amber-600 hover:bg-amber-700 text-white"
+                >
+                  <Terminal className="w-4 h-4" />
+                  عرض أوامر curl ({preparedPayloads.length})
+                </Button>
+                <Button
+                  onClick={onDownloadPayloads}
+                  variant="outline"
+                  className="gap-2 border-amber-300"
+                >
+                  <Download className="w-4 h-4" />
+                  تحميل JSON
+                </Button>
+              </>
+            )}
+          </div>
+
+          {preparedPayloads && preparedPayloads.length > 0 && (
+            <p className="text-xs text-amber-700">
+              ✓ {preparedPayloads.length} منتج جاهز · الصور رُفعت على الخادم · افتح "أوامر curl" لتنفيذها من جهازك
+            </p>
+          )}
+        </div>
+      )}
+
+      {credentialsStatus?.configured && completedGroups.length > 0 && !publishing && publishingGroups.length === 0 && !hasCloudflareError && !preparedPayloads && (
         <p className="text-xs text-muted-foreground">
           سيُرفع كل منتج محلل مع صوره. الصور تُخزَّن على الخادم وترسل إلى Trendyol كروابط عامة.
         </p>

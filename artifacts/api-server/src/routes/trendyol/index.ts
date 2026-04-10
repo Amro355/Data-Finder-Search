@@ -638,12 +638,14 @@ function requireOwner(
 
 /**
  * Publish one product item, shared by the publish-products route.
+ * When dryRun=true, prepares the payload without submitting to Trendyol.
  */
 async function publishOneProduct(
   product: Record<string, string | null>,
   imageBuffers: { buffer: Buffer; mimetype: string }[],
   creds: TrendyolCredentials,
-  log: { warn: (o: object, m: string) => void }
+  log: { warn: (o: object, m: string) => void },
+  dryRun = false
 ) {
   // ── Step 1: Upload images to object storage ───────────────────────────────
   const imageUrls: string[] = [];
@@ -748,6 +750,31 @@ async function publishOneProduct(
     attributes,
   };
 
+  // In dryRun mode, return the prepared payload without submitting to Trendyol
+  if (dryRun) {
+    const apiUrl = `https://api.trendyol.com/sapigw/suppliers/${creds.supplierId}/v2/products`;
+    const curlCommand = [
+      `curl -X POST '${apiUrl}'`,
+      `  -H 'Authorization: Basic $(echo -n "YOUR_API_KEY:YOUR_API_SECRET" | base64)'`,
+      `  -H 'User-Agent: ${creds.integrationRef} - SelfIntegration'`,
+      `  -H 'Content-Type: application/json'`,
+      `  -d '${JSON.stringify({ items: [payload] }).replace(/'/g, "'\\''")}'`,
+    ].join(" \\\n");
+    return {
+      success: true,
+      dryRun: true,
+      payload: { items: [payload] },
+      supplierId: creds.supplierId,
+      integrationRef: creds.integrationRef,
+      apiUrl,
+      curlCommand,
+      warning: brandWarning,
+      barcode: payload.barcode,
+      imageUrls,
+      imagesUploaded: imageUrls.length,
+    };
+  }
+
   const result = await submitProductToTrendyol(payload, creds);
 
   // After Trendyol accepts the batch, the product is searchable by barcode once approved.
@@ -810,6 +837,9 @@ router.post("/publish-products", requireOwner, uploadBatch.any(), async (req, re
       return;
     }
 
+    // Optional dryRun flag: prepare payload + upload images without submitting to Trendyol
+    const dryRun = req.body.dryRun === "true" || req.body.dryRun === true;
+
     // ── Group uploaded files by product index ────────────────────────────────
     const allFiles = (req.files as Express.Multer.File[]) ?? [];
     const filesByProduct: Map<string, { buffer: Buffer; mimetype: string }[]> = new Map();
@@ -826,6 +856,12 @@ router.post("/publish-products", requireOwner, uploadBatch.any(), async (req, re
     const results: Array<{
       id: string;
       success: boolean;
+      dryRun?: boolean;
+      payload?: object;
+      supplierId?: string;
+      integrationRef?: string;
+      apiUrl?: string;
+      curlCommand?: string;
       batchRequestId?: string;
       batchStatusUrl?: string | null;
       productListUrl?: string;
@@ -839,7 +875,7 @@ router.post("/publish-products", requireOwner, uploadBatch.any(), async (req, re
     for (const { id, product } of products) {
       const images = filesByProduct.get(id) ?? [];
       try {
-        const result = await publishOneProduct(product, images, creds, req.log);
+        const result = await publishOneProduct(product, images, creds, req.log, dryRun);
         results.push({ id, ...result });
       } catch (err) {
         results.push({ id, success: false, error: (err as Error).message ?? "Unknown error" });

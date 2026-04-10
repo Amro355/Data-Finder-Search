@@ -33,6 +33,10 @@ export default function Home() {
   const [photoDialogOpen, setPhotoDialogOpen] = useState(false);
   const [generatingAllPhotos, setGeneratingAllPhotos] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const [preparedPayloads, setPreparedPayloads] = useState<Array<{
+    id: string; title: string; curlCommand: string; payload: object; imageUrls: string[];
+  }> | null>(null);
   const [credentialsStatus, setCredentialsStatus] = useState<CredentialsStatus | null>(null);
   const { toast } = useToast();
   const analyzeMutation = useAnalyzeProduct();
@@ -294,6 +298,77 @@ export default function Home() {
     a.click();
     URL.revokeObjectURL(url);
     toast({ title: "تم تصدير CSV بنجاح", description: "تم تنزيل ملف CSV بترميز UTF-8." });
+  };
+
+  /** Build and download product payloads with uploaded image URLs (no Trendyol API call). */
+  const handlePrepareManual = async () => {
+    const toPublish = groups.filter(g => g.status === "done" && g.data);
+    if (toPublish.length === 0) return;
+    setPreparing(true);
+    try {
+      const formData = new FormData();
+      const productsPayload = toPublish.map(g => ({ id: g.id, product: g.data ?? {} }));
+      formData.append("products", JSON.stringify(productsPayload));
+      formData.append("dryRun", "true");
+      for (const group of toPublish) {
+        const imgs = group.images.slice(0, 8);
+        for (let i = 0; i < imgs.length; i++) {
+          try {
+            const resized = await resizeImage(imgs[i]);
+            formData.append(`images_${group.id}`, resized, `img_${i}.jpg`);
+          } catch {
+            formData.append(`images_${group.id}`, imgs[i]);
+          }
+        }
+      }
+      const res = await fetch("/api/trendyol/publish-products", { method: "POST", body: formData });
+      let body: { results: Array<{ id: string; title?: string; curlCommand?: string; payload?: object; imageUrls?: string[]; error?: string }> };
+      try {
+        body = await res.json();
+      } catch {
+        const text = await res.text().catch(() => "");
+        toast({ title: "فشل التحضير", description: text.slice(0, 150), variant: "destructive" });
+        return;
+      }
+      const prepared = body.results
+        .filter(r => r.curlCommand)
+        .map(r => {
+          const g = toPublish.find(x => x.id === r.id);
+          return { id: r.id, title: g?.data?.title ?? g?.name ?? r.id, curlCommand: r.curlCommand!, payload: r.payload ?? {}, imageUrls: r.imageUrls ?? [] };
+        });
+      setPreparedPayloads(prepared);
+      // Update groups image data
+      setGroups(prev => prev.map(g => {
+        const r = body.results.find(x => x.id === g.id);
+        if (!r?.imageUrls?.length || !g.data) return g;
+        return { ...g, data: { ...g.data, image1: r.imageUrls[0] ?? g.data.image1, image2: r.imageUrls[1] ?? g.data.image2, image3: r.imageUrls[2] ?? g.data.image3, image4: r.imageUrls[3] ?? g.data.image4 } };
+      }));
+      toast({ title: "تم التحضير", description: `${prepared.length} منتج جاهز للرفع اليدوي` });
+    } catch (err) {
+      toast({ title: "فشل التحضير", description: (err as Error).message, variant: "destructive" });
+    } finally {
+      setPreparing(false);
+    }
+  };
+
+  const handleDownloadPayloads = () => {
+    if (!preparedPayloads) return;
+    const exportData = {
+      note: "استخدم curl أو Postman لرفع كل منتج. استبدل YOUR_API_KEY وYOUR_API_SECRET ببيانات Trendyol API الخاصة بك.",
+      products: preparedPayloads.map(p => ({
+        title: p.title,
+        payload: p.payload,
+        curlCommand: p.curlCommand,
+        imageUrls: p.imageUrls,
+      })),
+    };
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `trendyol-payloads-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   /** Resize an image File to max 1920px (longest side) at JPEG 0.85 to reduce upload size. */
@@ -682,6 +757,10 @@ export default function Home() {
             publishing={publishing}
             credentialsStatus={credentialsStatus}
             onCredentialsUpdated={setCredentialsStatus}
+            onPrepareManual={handlePrepareManual}
+            preparing={preparing}
+            preparedPayloads={preparedPayloads}
+            onDownloadPayloads={handleDownloadPayloads}
           />
         )}
 
