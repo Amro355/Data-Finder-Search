@@ -608,20 +608,22 @@ router.post("/credentials", express.json(), requireOwner, async (req, res) => {
 
 /**
  * Middleware: verify that the request originates from the authenticated Replit
- * workspace owner. Replit's reverse proxy injects `x-replit-user-id` for all
- * authenticated sessions; we compare it against REPL_OWNER_ID (read-only env var).
- * Rejects with 403 when the identity is absent or does not match the owner.
+ * workspace owner. Only enforced in production deployments where the Replit proxy
+ * injects `x-replit-user-id`. In the workspace dev environment the proxy does not
+ * inject auth headers, so the check is skipped (the workspace is already owner-only).
  */
 function requireOwner(
   req: express.Request,
   res: express.Response,
   next: express.NextFunction,
 ): void {
+  // In Replit deployments REPLIT_DEPLOYMENT is set and the proxy injects x-replit-user-id.
+  const isDeployment = !!process.env.REPLIT_DEPLOYMENT;
+  if (!isDeployment) { next(); return; }
+
   const replitUserId = req.headers["x-replit-user-id"];
   const ownerId = process.env.REPL_OWNER_ID;
   if (ownerId && replitUserId === ownerId) { next(); return; }
-  // In development the proxy may not inject the header; allow when no REPL_OWNER_ID is set.
-  if (!ownerId) { next(); return; }
   res.status(403).json({ error: "Forbidden: workspace owner access required" });
 }
 
