@@ -65,6 +65,22 @@ export interface ProductDataResponse {
 }
 
 export type ProductGroupStatus = 'idle' | 'analyzing' | 'done' | 'error';
+export type PublishStatus = 'idle' | 'uploading' | 'success' | 'error';
+
+export interface PublishResult {
+  success: boolean;
+  batchRequestId?: string;
+  error?: string;
+  details?: unknown;
+  imagesUploaded?: number;
+}
+
+export interface TrendyolCredentials {
+  supplierId: string;
+  apiKey: string;
+  apiSecret: string;
+  integrationRef: string;
+}
 
 export interface ProductGroup {
   id: string;
@@ -76,4 +92,6 @@ export interface ProductGroup {
   photos?: GeneratedPhoto[] | null;
   photosStatus?: 'idle' | 'generating' | 'done' | 'error';
   photosError?: string;
+  publishStatus?: PublishStatus;
+  publishResult?: PublishResult;
 }

@@ -7,6 +7,16 @@ import { fileURLToPath } from "url";
 import path from "path";
 import { ai } from "@workspace/integrations-gemini-ai";
 import { Modality } from "@google/genai";
+import {
+  lookupBrandId,
+  fetchCategoryAttributes,
+  submitProductToTrendyol,
+  mapVatRate,
+  uploadImageToStorage,
+  getPublicBaseUrl,
+  type TrendyolCredentials,
+  type TrendyolAttribute,
+} from "../../lib/trendyolClient";
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -557,6 +567,184 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
   } catch (err) {
     req.log.error({ err }, "Error generating photos");
     res.status(500).json({ error: "Failed to generate photos" });
+  }
+});
+
+// ── Trendyol Direct Publish ──────────────────────────────────────────────────
+
+/**
+ * POST /api/trendyol/publish-product
+ * Body: multipart/form-data
+ *   - product: JSON string of product fields
+ *   - credentials: JSON string { supplierId, apiKey, apiSecret, integrationRef }
+ *   - images: File[] (up to 8)
+ */
+router.post("/publish-product", upload.array("images", 8), async (req, res) => {
+  try {
+    // Parse credentials
+    let creds: TrendyolCredentials;
+    try {
+      const raw = typeof req.body.credentials === "string"
+        ? req.body.credentials
+        : JSON.stringify(req.body.credentials ?? {});
+      creds = JSON.parse(raw);
+    } catch {
+      res.status(400).json({ error: "Invalid credentials JSON" });
+      return;
+    }
+
+    if (!creds.supplierId || !creds.apiKey || !creds.apiSecret || !creds.integrationRef) {
+      res.status(400).json({ error: "Missing credentials fields" });
+      return;
+    }
+
+    // Parse product data
+    let product: Record<string, string | null>;
+    try {
+      const raw = typeof req.body.product === "string"
+        ? req.body.product
+        : JSON.stringify(req.body.product ?? {});
+      product = JSON.parse(raw);
+    } catch {
+      res.status(400).json({ error: "Invalid product JSON" });
+      return;
+    }
+
+    const files = req.files as Express.Multer.File[] | undefined;
+
+    // ── Step 1: Upload images to object storage ───────────────────────────────
+    const imageUrls: string[] = [];
+
+    // Use product image URLs if provided (already have http URLs)
+    const imageFields = ["image1","image2","image3","image4","image5","image6","image7","image8"];
+    const existingUrls = imageFields
+      .map(f => product[f])
+      .filter((u): u is string => !!u && u.startsWith("http"));
+
+    if (files && files.length > 0) {
+      for (const file of files.slice(0, 8)) {
+        try {
+          const { publicUrl } = await uploadImageToStorage(file.buffer, file.mimetype || "image/jpeg");
+          imageUrls.push(publicUrl);
+        } catch (err) {
+          req.log.warn({ err }, "Failed to upload image to storage, skipping");
+        }
+      }
+    }
+
+    // Fall back to existing URLs if no files uploaded
+    const finalImageUrls = imageUrls.length > 0 ? imageUrls : existingUrls;
+
+    if (finalImageUrls.length === 0) {
+      res.status(400).json({ error: "No images available. Please upload product images." });
+      return;
+    }
+
+    // ── Step 2: Look up brand ID ──────────────────────────────────────────────
+    let brandId: number | null = null;
+    if (product.brandName) {
+      brandId = await lookupBrandId(product.brandName, creds);
+    }
+    if (!brandId) {
+      // Default to generic brand or use a fallback
+      brandId = 0; // Will cause Trendyol to return an error; the UI will show the error
+    }
+
+    // ── Step 3: Get category attributes and fill with AI ─────────────────────
+    const categoryId = product.categoryId ? parseInt(product.categoryId, 10) : 0;
+    let attributes: TrendyolAttribute[] = [];
+
+    if (categoryId > 0) {
+      const attrDefs = await fetchCategoryAttributes(categoryId, creds);
+      const requiredAttrs = attrDefs.filter(a => a.required);
+
+      if (requiredAttrs.length > 0) {
+        // Use AI to fill required attributes
+        const attrContext = requiredAttrs.map(a => ({
+          id: a.attribute.id,
+          name: a.attribute.name,
+          values: a.attributeValues.slice(0, 20).map(v => ({ id: v.id, name: v.name })),
+          allowCustom: a.allowCustom,
+        }));
+
+        const productContext = [
+          product.title, product.description, product.categoryName,
+          product.color, product.brandName, product.manufacturerName,
+          product.countryOfOrigin, product.usageInstructions,
+        ].filter(Boolean).join(", ");
+
+        try {
+          const attrResponse = await openai.chat.completions.create({
+            model: "gpt-5.2",
+            max_completion_tokens: 1024,
+            messages: [
+              {
+                role: "user",
+                content: `Given this product: "${productContext}"
+                
+Fill the required Trendyol category attributes. For each attribute, pick the best matching value from the allowed values list. If allowCustom is true you can use a custom string.
+
+Attributes to fill:
+${JSON.stringify(attrContext, null, 2)}
+
+Respond ONLY with a JSON array:
+[
+  {"attributeId": 123, "attributeValueId": 456},
+  {"attributeId": 789, "customAttributeValue": "custom text"}
+]
+Use attributeValueId when picking from the list, customAttributeValue only when allowCustom is true and no value fits.`,
+              },
+            ],
+          });
+
+          const raw = (attrResponse.choices[0]?.message?.content ?? "[]")
+            .replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
+          const parsed: TrendyolAttribute[] = JSON.parse(raw);
+          if (Array.isArray(parsed)) attributes = parsed;
+        } catch (err) {
+          req.log.warn({ err }, "Failed to fill attributes with AI, using empty");
+        }
+      }
+    }
+
+    // ── Step 4: Build product payload ────────────────────────────────────────
+    const listPrice = parseFloat(product.originalPrice ?? product.salePrice ?? "0") || 0;
+    const salePrice = parseFloat(product.salePrice ?? product.originalPrice ?? "0") || 0;
+    const quantity = parseInt(product.stock ?? "10", 10) || 10;
+
+    const payload = {
+      barcode: product.barcode && product.barcode !== "BARCODE_REQUIRED" ? product.barcode : `BR${Date.now()}`,
+      title: product.title ?? "Product",
+      productMainId: product.modelCode ?? product.stockCode ?? `PM${Date.now()}`,
+      brandId,
+      categoryId,
+      quantity,
+      stockCode: product.stockCode ?? `SC${Date.now()}`,
+      dimensionalWeight: 0,
+      description: product.description ?? product.title ?? "",
+      currencyType: "TRY",
+      listPrice: listPrice || salePrice || 1,
+      salePrice: salePrice || listPrice || 1,
+      vatRate: mapVatRate(product.vatRate),
+      cargoCompanyId: 17,
+      images: finalImageUrls.slice(0, 8).map(url => ({ url })),
+      attributes,
+    };
+
+    // ── Step 5: Submit to Trendyol ────────────────────────────────────────────
+    const result = await submitProductToTrendyol(payload, creds);
+
+    res.json({
+      success: result.success,
+      batchRequestId: result.batchRequestId,
+      error: result.error,
+      details: result.details,
+      imagesUploaded: finalImageUrls.length,
+      publicBaseUrl: getPublicBaseUrl(),
+    });
+  } catch (err) {
+    req.log.error({ err }, "Error publishing product to Trendyol");
+    res.status(500).json({ error: "Failed to publish product" });
   }
 });
 

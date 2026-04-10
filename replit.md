@@ -58,10 +58,15 @@ Express 5 API server. Routes live in `src/routes/` and use `@workspace/api-zod` 
 - Entry: `src/index.ts` — reads `PORT`, starts Express
 - App setup: `src/app.ts` — mounts CORS, JSON/urlencoded parsing, routes at `/api`
 - Routes: `src/routes/index.ts` mounts sub-routers; `src/routes/health.ts` exposes `GET /health` (full path: `/api/health`)
-- Depends on: `@workspace/db`, `@workspace/api-zod`
+- Depends on: `@workspace/db`, `@workspace/api-zod`, `@workspace/integrations-gemini-ai`
 - `pnpm --filter @workspace/api-server run dev` — run the dev server
-- `pnpm --filter @workspace/api-server run build` — production esbuild bundle (`dist/index.cjs`)
-- Build bundles an allowlist of deps (express, cors, pg, drizzle-orm, zod, etc.) and externalizes the rest
+- `pnpm --filter @workspace/api-server run build` — production esbuild bundle
+- Build bundles most deps; externalizes `@google-cloud/*`, `@google/*`, native modules
+- Key routes: `/api/trendyol/*` (AI analysis, photo gen, Trendyol publish), `/api/storage/*` (Object Storage)
+- Object Storage: `src/lib/objectStorage.ts` + `src/lib/objectAcl.ts` (GCS via Replit sidecar auth)
+- Trendyol client: `src/lib/trendyolClient.ts` (brand lookup, attributes, product submission, image upload)
+- Storage route: `src/routes/storage.ts` (presigned URL upload + object serve)
+- Trendyol publish: `POST /api/trendyol/publish-product` (images → GCS → brand lookup → AI attributes → Trendyol API)
 
 ### `lib/db` (`@workspace/db`)
 
