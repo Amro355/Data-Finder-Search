@@ -29,14 +29,16 @@ export async function setObjectAclPolicy(file: File, policy: ObjectAclPolicy): P
 
 export async function canAccessObject({
   userId,
-  aclPolicy,
+  objectFile,
   requestedPermission,
 }: {
-  userId: string;
-  aclPolicy: ObjectAclPolicy | null;
+  userId?: string;
+  objectFile: File;
   requestedPermission: ObjectPermission;
 }): Promise<boolean> {
+  const aclPolicy = await getObjectAclPolicy(objectFile);
   if (!aclPolicy) return false;
   if (aclPolicy.visibility === "public" && requestedPermission === ObjectPermission.READ) return true;
+  if (!userId) return false;
   return aclPolicy.owner === userId;
 }
