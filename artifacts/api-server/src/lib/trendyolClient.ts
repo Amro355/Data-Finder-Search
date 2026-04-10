@@ -1,5 +1,4 @@
 import { randomUUID } from "crypto";
-import { pool } from "@workspace/db";
 import { objectStorageClient, ObjectStorageService } from "./objectStorage";
 
 const TRENDYOL_BASE = "https://api.trendyol.com/sapigw";
@@ -11,53 +10,18 @@ export interface TrendyolCredentials {
   integrationRef: string;
 }
 
-// Ensure config table exists on first use (idempotent DDL).
-let _tableReady = false;
-async function ensureConfigTable(): Promise<void> {
-  if (_tableReady) return;
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS server_config (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `);
-  _tableReady = true;
+/**
+ * Persist credentials as environment variables for the current process lifetime.
+ * For permanent persistence across restarts, set TRENDYOL_* via Replit Secrets.
+ */
+export function saveCredentials(creds: TrendyolCredentials): void {
+  process.env.TRENDYOL_SUPPLIER_ID = creds.supplierId;
+  process.env.TRENDYOL_API_KEY = creds.apiKey;
+  process.env.TRENDYOL_API_SECRET = creds.apiSecret;
+  process.env.TRENDYOL_INTEGRATION_REF = creds.integrationRef;
 }
 
-// In-memory cache for the current session — avoids a DB round-trip on every request.
-let _cachedCreds: TrendyolCredentials | null = null;
-
-export async function saveCredentials(creds: TrendyolCredentials): Promise<void> {
-  await ensureConfigTable();
-  const value = JSON.stringify(creds);
-  await pool.query(
-    `INSERT INTO server_config (key, value, updated_at)
-     VALUES ('trendyol_credentials', $1, NOW())
-     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
-    [value]
-  );
-  _cachedCreds = { ...creds };
-}
-
-export async function loadCredentialsFromDb(): Promise<TrendyolCredentials | null> {
-  try {
-    await ensureConfigTable();
-    const result = await pool.query<{ value: string }>(
-      "SELECT value FROM server_config WHERE key = 'trendyol_credentials'"
-    );
-    if (result.rows.length === 0) return null;
-    const parsed = JSON.parse(result.rows[0].value) as Partial<TrendyolCredentials>;
-    if (parsed.supplierId && parsed.apiKey && parsed.apiSecret && parsed.integrationRef) {
-      return parsed as TrendyolCredentials;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function getFromEnv(): TrendyolCredentials | null {
+export function getCredentials(): TrendyolCredentials | null {
   const { TRENDYOL_SUPPLIER_ID: supplierId, TRENDYOL_API_KEY: apiKey, TRENDYOL_API_SECRET: apiSecret, TRENDYOL_INTEGRATION_REF: integrationRef } = process.env;
   if (supplierId && apiKey && apiSecret && integrationRef) {
     return { supplierId, apiKey, apiSecret, integrationRef };
@@ -65,25 +29,8 @@ function getFromEnv(): TrendyolCredentials | null {
   return null;
 }
 
-export function getEnvCredentials(): TrendyolCredentials | null {
-  return getFromEnv() ?? _cachedCreds;
-}
-
-export async function getCredentials(): Promise<TrendyolCredentials | null> {
-  const envCreds = getFromEnv();
-  if (envCreds) return envCreds;
-  if (_cachedCreds) return _cachedCreds;
-  const dbCreds = await loadCredentialsFromDb();
-  if (dbCreds) _cachedCreds = dbCreds;
-  return dbCreds;
-}
-
 export function isCredentialsConfigured(): boolean {
-  return getEnvCredentials() !== null;
-}
-
-export async function isCredentialsConfiguredAsync(): Promise<boolean> {
-  return (await getCredentials()) !== null;
+  return getCredentials() !== null;
 }
 
 export interface TrendyolAttribute {

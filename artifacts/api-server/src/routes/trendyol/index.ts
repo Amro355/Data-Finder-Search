@@ -15,7 +15,7 @@ import {
   uploadImageToStorage,
   getPublicBaseUrl,
   getCredentials,
-  isCredentialsConfiguredAsync,
+  isCredentialsConfigured,
   saveCredentials,
   type TrendyolCredentials,
   type TrendyolAttribute,
@@ -578,37 +578,29 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
 /**
  * GET /api/trendyol/credentials
  * Returns whether credentials are configured. Never exposes actual secret values.
- * Reads from env vars first, then from the persistent DB store.
+ * Reads from TRENDYOL_* environment variables (set via Replit Secrets or at runtime via POST).
  */
-router.get("/credentials", async (_req, res) => {
-  try {
-    const configured = await isCredentialsConfiguredAsync();
-    const creds = configured ? await getCredentials() : null;
-    res.json({ configured, supplierId: creds?.supplierId ?? null });
-  } catch {
-    res.status(500).json({ error: "فشل التحقق من بيانات الاعتماد" });
-  }
+router.get("/credentials", (_req, res) => {
+  const configured = isCredentialsConfigured();
+  const creds = configured ? getCredentials() : null;
+  res.json({ configured, supplierId: creds?.supplierId ?? null });
 });
 
 /**
  * POST /api/trendyol/credentials
  * Body (JSON): { supplierId, apiKey, apiSecret, integrationRef }
- * Persists credentials to the server-side database (server_config table).
+ * Sets credentials as process environment variables for this server session.
+ * For persistence across restarts, set TRENDYOL_* via Replit Secrets.
  * Actual credential values are never returned by any endpoint.
  */
-router.post("/credentials", express.json(), async (req, res) => {
+router.post("/credentials", express.json(), (req, res) => {
   const { supplierId, apiKey, apiSecret, integrationRef } = req.body as Partial<TrendyolCredentials>;
   if (!supplierId || !apiKey || !apiSecret || !integrationRef) {
     res.status(400).json({ error: "جميع الحقول مطلوبة: supplierId, apiKey, apiSecret, integrationRef" });
     return;
   }
-  try {
-    await saveCredentials({ supplierId, apiKey, apiSecret, integrationRef });
-    res.json({ success: true, supplierId });
-  } catch (err) {
-    req.log.error({ err }, "Failed to save Trendyol credentials to DB");
-    res.status(500).json({ error: "فشل حفظ بيانات الاعتماد" });
-  }
+  saveCredentials({ supplierId, apiKey, apiSecret, integrationRef });
+  res.json({ success: true, supplierId });
 });
 
 // ── Trendyol Direct Publish ──────────────────────────────────────────────────
@@ -748,8 +740,8 @@ const uploadBatch = multer({ storage: multer.memoryStorage(), limits: { fileSize
 
 router.post("/publish-products", uploadBatch.any(), async (req, res) => {
   try {
-    // ── Read credentials from env vars or persistent DB store ─────────────────
-    const creds = await getCredentials();
+    // ── Read credentials from TRENDYOL_* environment variables ───────────────
+    const creds = getCredentials();
     if (!creds) {
       res.status(401).json({
         error: "Trendyol API credentials not configured. Use the settings panel to enter your API credentials.",

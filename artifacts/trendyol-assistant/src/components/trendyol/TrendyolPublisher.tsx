@@ -171,11 +171,12 @@ function PublishStatusRow({ group }: PublishStatusRowProps) {
         </div>
       )}
 
-      {ps === "success" && pr?.imagesUploaded !== undefined && (
+      {ps === "success" && (
         <p className="text-xs text-green-700">
-          رُفعت {pr.imagesUploaded} صورة · دُفعة المعالجة
-          {pr.batchRequestId && (
-            <span className="mr-1 font-mono opacity-70">#{pr.batchRequestId.slice(0, 12)}...</span>
+          {pr?.imagesUploaded !== undefined ? `رُفعت ${pr.imagesUploaded} صورة · ` : ""}
+          تم إرسال الطلب إلى Trendyol للمعالجة (قد تستغرق دقائق لتظهر في لوحة التحكم)
+          {pr?.batchRequestId && (
+            <span className="mr-1 font-mono opacity-70"> #{pr.batchRequestId.slice(0, 12)}...</span>
           )}
         </p>
       )}
