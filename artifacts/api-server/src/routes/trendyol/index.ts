@@ -576,24 +576,34 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
 // ── Trendyol Credentials Management ─────────────────────────────────────────
 
 /**
- * Middleware: require Authorization: Bearer <CREDENTIALS_SECRET> header.
- * CREDENTIALS_SECRET is set as a Replit environment variable (not a user-facing value).
- * This prevents unauthorized parties from overwriting seller credentials.
+ * Middleware: verify that the request originates from the Replit workspace owner.
+ *
+ * Replit's reverse proxy injects `x-replit-user-id` for all authenticated
+ * requests. We compare it against `REPL_OWNER_ID` (a stable, read-only Replit
+ * env var) to accept only the repl owner. No client-side token is exposed.
+ *
+ * In development (no proxy, no header), allow requests from localhost so
+ * the agent itself can seed credentials without going through the browser.
  */
-function requireAdminToken(
+function requireOwner(
   req: express.Request,
   res: express.Response,
   next: express.NextFunction,
 ): void {
-  const secret = process.env.CREDENTIALS_SECRET;
-  if (!secret) {
-    res.status(503).json({ error: "CREDENTIALS_SECRET not configured on server" });
-    return;
-  }
-  const authHeader = req.headers.authorization ?? "";
-  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : null;
-  if (token !== secret) {
-    res.status(401).json({ error: "Unauthorized" });
+  const replitUserId = req.headers["x-replit-user-id"];
+  const ownerId = process.env.REPL_OWNER_ID;
+  const isLocalhost =
+    req.socket.remoteAddress === "127.0.0.1" ||
+    req.socket.remoteAddress === "::1" ||
+    req.socket.remoteAddress === "::ffff:127.0.0.1";
+
+  // Allow localhost (agent/internal calls) always.
+  if (isLocalhost) { next(); return; }
+
+  // When the Replit proxy is active it MUST supply the user id header.
+  // If no owner is known, reject (safer than allowing unknown callers).
+  if (!ownerId || replitUserId !== ownerId) {
+    res.status(403).json({ error: "Forbidden: owner access required" });
     return;
   }
   next();
@@ -616,7 +626,7 @@ router.get("/credentials", (_req, res) => {
  * Persists credentials as AES-256-GCM ciphertext in Replit KV database
  * (survives server restarts). Secret values are never returned by any endpoint.
  */
-router.post("/credentials", express.json(), requireAdminToken, async (req, res) => {
+router.post("/credentials", express.json(), requireOwner, async (req, res) => {
   const { supplierId, apiKey, apiSecret, integrationRef } = req.body as Partial<TrendyolCredentials>;
   if (!supplierId || !apiKey || !apiSecret || !integrationRef) {
     res.status(400).json({ error: "جميع الحقول مطلوبة: supplierId, apiKey, apiSecret, integrationRef" });

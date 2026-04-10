@@ -47,13 +47,9 @@ function SettingsDialog({ open, onOpenChange, onSaved }: SettingsDialogProps) {
     setSaving(true);
     setError(null);
     try {
-      const adminToken = (import.meta.env.VITE_CREDENTIALS_SECRET as string | undefined) ?? "";
       const res = await fetch("/api/trendyol/credentials", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(adminToken ? { Authorization: `Bearer ${adminToken}` } : {}),
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
       if (!res.ok) {

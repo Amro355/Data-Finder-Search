@@ -335,7 +335,7 @@ export default function Home() {
         return;
       }
 
-      const body: { results: Array<{ id: string; success: boolean; batchRequestId?: string; batchStatusUrl?: string | null; productListUrl?: string; error?: string; details?: unknown; imagesUploaded?: number }> } = await res.json();
+      const body: { results: Array<{ id: string; success: boolean; batchRequestId?: string; barcode?: string; batchStatusUrl?: string | null; productSearchUrl?: string | null; partnerProductsUrl?: string; error?: string; details?: unknown; imagesUploaded?: number }> } = await res.json();
 
       setGroups(prev => prev.map(g => {
         const r = body.results.find(x => x.id === g.id);
@@ -343,8 +343,10 @@ export default function Home() {
         const publishResult: PublishResult = {
           success: r.success,
           batchRequestId: r.batchRequestId,
+          barcode: r.barcode,
           batchStatusUrl: r.batchStatusUrl ?? null,
-          productListUrl: r.productListUrl,
+          productSearchUrl: r.productSearchUrl ?? null,
+          partnerProductsUrl: r.partnerProductsUrl,
           error: r.error,
           details: r.details,
           imagesUploaded: r.imagesUploaded,

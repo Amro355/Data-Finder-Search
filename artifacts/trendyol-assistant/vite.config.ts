@@ -28,13 +28,6 @@ if (!basePath) {
 
 export default defineConfig({
   base: basePath,
-  define: {
-    // Expose admin token to frontend so SettingsDialog can include it in auth headers.
-    // This token guards the credentials write endpoint; it does not expose Trendyol secrets.
-    "import.meta.env.VITE_CREDENTIALS_SECRET": JSON.stringify(
-      process.env.CREDENTIALS_SECRET ?? "",
-    ),
-  },
   plugins: [
     react(),
     tailwindcss(),
