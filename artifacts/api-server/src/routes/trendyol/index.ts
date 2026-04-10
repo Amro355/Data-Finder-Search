@@ -662,10 +662,17 @@ async function publishOneProduct(
   }
 
   // ── Step 2: Look up brand ID ──────────────────────────────────────────────
-  let brandId = 0;
-  if (product.brandName) {
-    brandId = (await lookupBrandId(product.brandName, creds)) ?? 0;
+  // A valid brand ID is required by Trendyol. Reject early instead of submitting 0.
+  const resolvedBrandId = product.brandName
+    ? await lookupBrandId(product.brandName, creds)
+    : null;
+  if (!resolvedBrandId) {
+    return {
+      success: false,
+      error: `Brand "${product.brandName ?? "(empty)"}" not found in Trendyol brand catalog. Verify the brand name and try again.`,
+    };
   }
+  const brandId = resolvedBrandId;
 
   // ── Step 3: Fetch category attributes and fill with AI ───────────────────
   const categoryId = product.categoryId ? parseInt(product.categoryId, 10) : 0;
@@ -764,7 +771,7 @@ async function publishOneProduct(
  */
 const uploadBatch = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024, files: 64 } });
 
-router.post("/publish-products", uploadBatch.any(), requireOwner, async (req, res) => {
+router.post("/publish-products", requireOwner, uploadBatch.any(), async (req, res) => {
   try {
     // ── Read credentials from TRENDYOL_* environment variables ───────────────
     const creds = getCredentials();
