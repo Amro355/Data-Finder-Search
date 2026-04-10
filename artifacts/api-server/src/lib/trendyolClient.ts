@@ -237,30 +237,41 @@ export async function submitProductToTrendyol(
     // Read response body safely - Trendyol may return HTML on auth/rate-limit errors
     const contentType = res.headers.get("content-type") ?? "";
     const isJson = contentType.includes("application/json") || contentType.includes("text/json");
+    const rawBody = await res.text().catch(() => "");
+
+    // Always log response details for debugging
+    const bodyPreview = rawBody.slice(0, 300);
+    console.error(`[Trendyol] status=${res.status} contentType=${contentType} body=${bodyPreview}`);
 
     if (!res.ok) {
-      if (isJson) {
-        const errData = await res.json().catch(() => null) as { message?: string; errors?: unknown[] } | null;
-        const msg = errData?.message ?? `Trendyol API error ${res.status}`;
-        return { success: false, error: msg, details: errData };
-      }
-      const rawText = await res.text().catch(() => "");
-      const isCloudflareBlock = rawText.includes("Cloudflare") || rawText.includes("cf-error");
+      const isCloudflareBlock =
+        rawBody.includes("Cloudflare") ||
+        rawBody.includes("cf-error") ||
+        rawBody.includes("cloudflare") ||
+        res.headers.get("server") === "cloudflare" ||
+        !!res.headers.get("cf-ray");
+
       if (isCloudflareBlock) {
         return { success: false, error: `تم حجب الطلب بواسطة Cloudflare (${res.status}): خادم Trendyol يحجب عناوين IP الخاصة بالخوادم السحابية. الحل: انشر التطبيق على Replit (Deploy) ثم جرب الرفع من النسخة المنشورة.` };
       }
-      if (res.status === 401 || res.status === 403) {
-        return { success: false, error: `خطأ في بيانات الاعتماد (${res.status}): تأكد من API Key وSecret وSupplier ID في إعدادات Trendyol` };
+
+      if (isJson) {
+        const errData = JSON.parse(rawBody) as { message?: string; errors?: unknown[] } | null;
+        const msg = errData?.message ?? `Trendyol API error ${res.status}`;
+        return { success: false, error: msg, details: errData };
       }
-      return { success: false, error: `Trendyol API error ${res.status}: ${rawText.slice(0, 200)}` };
+
+      if (res.status === 401 || res.status === 403) {
+        return { success: false, error: `خطأ في بيانات الاعتماد (${res.status}): تأكد من API Key وSecret وSupplier ID في إعدادات Trendyol. تفاصيل: ${bodyPreview}` };
+      }
+      return { success: false, error: `Trendyol API error ${res.status}: ${bodyPreview}` };
     }
 
     if (!isJson) {
-      const rawText = await res.text().catch(() => "");
-      return { success: false, error: `Unexpected response from Trendyol (not JSON): ${rawText.slice(0, 200)}` };
+      return { success: false, error: `Unexpected response from Trendyol (not JSON): ${bodyPreview}` };
     }
 
-    const data = await res.json() as { batchRequestId?: string; errors?: unknown[] };
+    const data = JSON.parse(rawBody) as { batchRequestId?: string; errors?: unknown[] };
     if (data.errors && (data.errors as unknown[]).length > 0) {
       return { success: false, error: "Product validation errors", details: data.errors };
     }
