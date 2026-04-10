@@ -1,7 +1,15 @@
 import { randomUUID } from "crypto";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 import { objectStorageClient, ObjectStorageService } from "./objectStorage";
 
 const TRENDYOL_BASE = "https://api.trendyol.com/sapigw";
+
+// Resolve the data directory relative to this compiled file in dist/.
+// dist/ → ../data/ = artifacts/api-server/data/  (gitignored via .gitignore)
+const _fileDir = path.dirname(fileURLToPath(import.meta.url));
+const CREDS_FILE = path.resolve(_fileDir, "../data/trendyol-creds.json");
 
 export interface TrendyolCredentials {
   supplierId: string;
@@ -10,11 +18,28 @@ export interface TrendyolCredentials {
   integrationRef: string;
 }
 
+function readCredsFile(): TrendyolCredentials | null {
+  try {
+    if (!fs.existsSync(CREDS_FILE)) return null;
+    const parsed = JSON.parse(fs.readFileSync(CREDS_FILE, "utf-8")) as Partial<TrendyolCredentials>;
+    if (parsed.supplierId && parsed.apiKey && parsed.apiSecret && parsed.integrationRef) {
+      return parsed as TrendyolCredentials;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Persist credentials as environment variables for the current process lifetime.
- * For permanent persistence across restarts, set TRENDYOL_* via Replit Secrets.
+ * Persist credentials to a gitignored JSON file in artifacts/api-server/data/.
+ * Also sets process.env for immediate use without restart.
+ * Priority on load: env vars (Replit Secrets) > persisted file.
  */
 export function saveCredentials(creds: TrendyolCredentials): void {
+  fs.mkdirSync(path.dirname(CREDS_FILE), { recursive: true });
+  fs.writeFileSync(CREDS_FILE, JSON.stringify(creds, null, 2), { mode: 0o600 });
+  // Also update the running process so publish works immediately.
   process.env.TRENDYOL_SUPPLIER_ID = creds.supplierId;
   process.env.TRENDYOL_API_KEY = creds.apiKey;
   process.env.TRENDYOL_API_SECRET = creds.apiSecret;
@@ -22,9 +47,17 @@ export function saveCredentials(creds: TrendyolCredentials): void {
 }
 
 export function getCredentials(): TrendyolCredentials | null {
-  const { TRENDYOL_SUPPLIER_ID: supplierId, TRENDYOL_API_KEY: apiKey, TRENDYOL_API_SECRET: apiSecret, TRENDYOL_INTEGRATION_REF: integrationRef } = process.env;
-  if (supplierId && apiKey && apiSecret && integrationRef) {
-    return { supplierId, apiKey, apiSecret, integrationRef };
+  const { TRENDYOL_SUPPLIER_ID: s, TRENDYOL_API_KEY: k, TRENDYOL_API_SECRET: sec, TRENDYOL_INTEGRATION_REF: r } = process.env;
+  if (s && k && sec && r) return { supplierId: s, apiKey: k, apiSecret: sec, integrationRef: r };
+  // Fallback: read from gitignored credentials file (persisted across restarts).
+  const fileCreds = readCredsFile();
+  if (fileCreds) {
+    // Populate process.env so subsequent calls skip file I/O.
+    process.env.TRENDYOL_SUPPLIER_ID = fileCreds.supplierId;
+    process.env.TRENDYOL_API_KEY = fileCreds.apiKey;
+    process.env.TRENDYOL_API_SECRET = fileCreds.apiSecret;
+    process.env.TRENDYOL_INTEGRATION_REF = fileCreds.integrationRef;
+    return fileCreds;
   }
   return null;
 }
