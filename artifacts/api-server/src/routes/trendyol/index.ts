@@ -762,6 +762,7 @@ async function publishOneProduct(
     error: result.error,
     details: result.details,
     imagesUploaded: imageUrls.length,
+    imageUrls,          // Public URLs of uploaded images (for Excel export)
   };
 }
 
@@ -823,6 +824,7 @@ router.post("/publish-products", requireOwner, uploadBatch.any(), async (req, re
       error?: string;
       details?: unknown;
       imagesUploaded?: number;
+      imageUrls?: string[];
     }> = [];
 
     for (const { id, product } of products) {

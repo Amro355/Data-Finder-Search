@@ -296,6 +296,27 @@ export default function Home() {
     toast({ title: "تم تصدير CSV بنجاح", description: "تم تنزيل ملف CSV بترميز UTF-8." });
   };
 
+  /** Resize an image File to max 1920px (longest side) at JPEG 0.85 to reduce upload size. */
+  const resizeImage = (file: File, maxPx = 1920, quality = 0.85): Promise<Blob> =>
+    new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const { width, height } = img;
+        const scale = Math.min(1, maxPx / Math.max(width, height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(width * scale);
+        canvas.height = Math.round(height * scale);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) { resolve(file); return; }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(blob => blob ? resolve(blob) : resolve(file), "image/jpeg", quality);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Image load failed")); };
+      img.src = url;
+    });
+
   const handlePublishAll = async () => {
     const toPublish = groups.filter(g => g.status === "done" && g.data);
     if (toPublish.length === 0) return;
@@ -314,9 +335,17 @@ export default function Home() {
       const productsPayload = toPublish.map(g => ({ id: g.id, product: g.data ?? {} }));
       formData.append("products", JSON.stringify(productsPayload));
 
-      // Append images per product using field name images_<productId>
+      // Resize images before sending to keep request size manageable
       for (const group of toPublish) {
-        group.images.slice(0, 8).forEach(img => formData.append(`images_${group.id}`, img));
+        const imgs = group.images.slice(0, 8);
+        for (let i = 0; i < imgs.length; i++) {
+          try {
+            const resized = await resizeImage(imgs[i]);
+            formData.append(`images_${group.id}`, resized, `img_${i}.jpg`);
+          } catch {
+            formData.append(`images_${group.id}`, imgs[i]);
+          }
+        }
       }
 
       const res = await fetch("/api/trendyol/publish-products", {
@@ -324,18 +353,33 @@ export default function Home() {
         body: formData,
       });
 
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => ({ error: "خطأ في الشبكة" }));
-        toast({ title: "فشل الرفع", description: errBody.error ?? "خطأ غير معروف", variant: "destructive" });
+      // Safely parse response - show raw text if not JSON
+      let body: { results: Array<{ id: string; success: boolean; batchRequestId?: string; barcode?: string; batchStatusUrl?: string | null; productSearchUrl?: string | null; partnerProductsUrl?: string; warning?: string; error?: string; details?: unknown; imagesUploaded?: number; imageUrls?: string[] }> };
+      try {
+        body = await res.json();
+      } catch {
+        const text = await res.text().catch(() => "");
+        const preview = text.slice(0, 200);
+        const msg = res.ok ? `استجابة غير متوقعة من الخادم: ${preview}` : `خطأ ${res.status}: ${preview}`;
+        toast({ title: "فشل الرفع", description: msg, variant: "destructive" });
         setGroups(prev => prev.map(g =>
           toPublish.find(p => p.id === g.id)
-            ? { ...g, publishStatus: "error", publishResult: { success: false, error: errBody.error ?? "فشل الرفع" } }
+            ? { ...g, publishStatus: "error", publishResult: { success: false, error: msg } }
             : g
         ));
         return;
       }
 
-      const body: { results: Array<{ id: string; success: boolean; batchRequestId?: string; barcode?: string; batchStatusUrl?: string | null; productSearchUrl?: string | null; partnerProductsUrl?: string; error?: string; details?: unknown; imagesUploaded?: number }> } = await res.json();
+      if (!res.ok) {
+        const errMsg = (body as { error?: string }).error ?? "خطأ غير معروف";
+        toast({ title: "فشل الرفع", description: errMsg, variant: "destructive" });
+        setGroups(prev => prev.map(g =>
+          toPublish.find(p => p.id === g.id)
+            ? { ...g, publishStatus: "error", publishResult: { success: false, error: errMsg } }
+            : g
+        ));
+        return;
+      }
 
       setGroups(prev => prev.map(g => {
         const r = body.results.find(x => x.id === g.id);
@@ -347,11 +391,26 @@ export default function Home() {
           batchStatusUrl: r.batchStatusUrl ?? null,
           productSearchUrl: r.productSearchUrl ?? null,
           partnerProductsUrl: r.partnerProductsUrl,
+          warning: r.warning,
           error: r.error,
           details: r.details,
           imagesUploaded: r.imagesUploaded,
         };
-        return { ...g, publishStatus: r.success ? "success" : "error", publishResult };
+        // Update product data image URLs so Excel export has real hosted URLs
+        const updatedData = r.success && r.imageUrls && r.imageUrls.length > 0 && g.data
+          ? {
+              ...g.data,
+              image1: r.imageUrls[0] ?? g.data.image1,
+              image2: r.imageUrls[1] ?? g.data.image2,
+              image3: r.imageUrls[2] ?? g.data.image3,
+              image4: r.imageUrls[3] ?? g.data.image4,
+              image5: r.imageUrls[4] ?? g.data.image5,
+              image6: r.imageUrls[5] ?? g.data.image6,
+              image7: r.imageUrls[6] ?? g.data.image7,
+              image8: r.imageUrls[7] ?? g.data.image8,
+            }
+          : g.data;
+        return { ...g, publishStatus: r.success ? "success" : "error", publishResult, data: updatedData };
       }));
 
       const successes = body.results.filter(r => r.success).length;
