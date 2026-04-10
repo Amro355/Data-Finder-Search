@@ -165,19 +165,38 @@ export async function lookupBrandId(
   creds: TrendyolCredentials
 ): Promise<number | null> {
   if (!brandName || !brandName.trim()) return null;
-  try {
-    const url = `${TRENDYOL_BASE}/brands?name=${encodeURIComponent(brandName.trim())}`;
-    const res = await fetch(url, { headers: makeHeaders(creds) });
-    if (!res.ok) return null;
-    const data = await res.json() as { brands?: Array<{ id: number; name: string }> };
-    if (!data.brands || data.brands.length === 0) return null;
-    const exact = data.brands.find(
-      (b) => b.name.toLowerCase() === brandName.toLowerCase()
-    );
-    return exact?.id ?? data.brands[0].id;
-  } catch {
-    return null;
+
+  const norm = brandName.trim();
+
+  // Build a list of search candidates: original, Title Case, lowercase, no-space variants
+  const toTitleCase = (s: string) =>
+    s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+  const candidates = Array.from(new Set([
+    norm,
+    norm.toUpperCase(),
+    norm.toLowerCase(),
+    toTitleCase(norm),
+    norm.replace(/\s+/g, ""),          // "SOCUTE"
+    toTitleCase(norm).replace(/\s+/g, ""), // "SoCute"
+  ]));
+
+  for (const candidate of candidates) {
+    try {
+      const url = `${TRENDYOL_BASE}/brands?name=${encodeURIComponent(candidate)}`;
+      const res = await fetch(url, { headers: makeHeaders(creds) });
+      if (!res.ok) continue;
+      const data = await res.json() as { brands?: Array<{ id: number; name: string }> };
+      if (!data.brands || data.brands.length === 0) continue;
+      // Prefer exact case-insensitive match, fall back to first result
+      const exact = data.brands.find(
+        (b) => b.name.toLowerCase() === norm.toLowerCase()
+      );
+      return exact?.id ?? data.brands[0].id;
+    } catch {
+      continue;
+    }
   }
+  return null;
 }
 
 export interface CategoryAttributeDef {

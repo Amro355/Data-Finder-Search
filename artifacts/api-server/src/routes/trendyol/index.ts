@@ -664,17 +664,15 @@ async function publishOneProduct(
   }
 
   // ── Step 2: Look up brand ID ──────────────────────────────────────────────
-  // A valid brand ID is required by Trendyol. Reject early instead of submitting 0.
   const resolvedBrandId = product.brandName
     ? await lookupBrandId(product.brandName, creds)
     : null;
-  if (!resolvedBrandId) {
-    return {
-      success: false,
-      error: `Brand "${product.brandName ?? "(empty)"}" not found in Trendyol brand catalog. Verify the brand name and try again.`,
-    };
-  }
-  const brandId = resolvedBrandId;
+  // If brand not found, submit with brandId=0 and include a warning.
+  // Trendyol may still accept it or return a specific validation error.
+  const brandId = resolvedBrandId ?? 0;
+  const brandWarning = !resolvedBrandId && product.brandName
+    ? `Brand "${product.brandName}" was not found in Trendyol brand catalog — submitted with brandId=0. If rejected, check the exact brand name in your Trendyol seller panel.`
+    : undefined;
 
   // ── Step 3: Fetch category attributes and fill with AI ───────────────────
   const categoryId = product.categoryId ? parseInt(product.categoryId, 10) : 0;
@@ -760,6 +758,7 @@ async function publishOneProduct(
     productSearchUrl,   // Direct link: search for product by barcode once approved
     batchStatusUrl,     // Track batch processing status in seller panel
     partnerProductsUrl, // All products in seller panel
+    warning: brandWarning,
     error: result.error,
     details: result.details,
     imagesUploaded: imageUrls.length,
@@ -820,6 +819,7 @@ router.post("/publish-products", requireOwner, uploadBatch.any(), async (req, re
       batchRequestId?: string;
       batchStatusUrl?: string | null;
       productListUrl?: string;
+      warning?: string;
       error?: string;
       details?: unknown;
       imagesUploaded?: number;

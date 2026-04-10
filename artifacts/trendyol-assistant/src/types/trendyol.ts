@@ -74,6 +74,7 @@ export interface PublishResult {
   productSearchUrl?: string | null;
   batchStatusUrl?: string | null;
   partnerProductsUrl?: string;
+  warning?: string;
   error?: string;
   details?: unknown;
   imagesUploaded?: number;

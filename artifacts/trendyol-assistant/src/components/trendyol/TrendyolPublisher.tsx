@@ -187,13 +187,20 @@ function PublishStatusRow({ group }: PublishStatusRowProps) {
       )}
 
       {ps === "success" && (
-        <p className="text-xs text-green-700">
-          {pr?.imagesUploaded !== undefined ? `رُفعت ${pr.imagesUploaded} صورة · ` : ""}
-          تم إرسال الطلب إلى Trendyol للمعالجة (قد تستغرق دقائق لتظهر في لوحة التحكم)
-          {pr?.batchRequestId && (
-            <span className="mr-1 font-mono opacity-70"> #{pr.batchRequestId.slice(0, 12)}...</span>
+        <div className="space-y-1">
+          <p className="text-xs text-green-700">
+            {pr?.imagesUploaded !== undefined ? `رُفعت ${pr.imagesUploaded} صورة · ` : ""}
+            تم إرسال الطلب إلى Trendyol للمعالجة (قد تستغرق دقائق لتظهر في لوحة التحكم)
+            {pr?.batchRequestId && (
+              <span className="mr-1 font-mono opacity-70"> #{pr.batchRequestId.slice(0, 12)}...</span>
+            )}
+          </p>
+          {pr?.warning && (
+            <p className="text-xs text-amber-700 bg-amber-50 rounded px-2 py-1">
+              ⚠ {pr.warning}
+            </p>
           )}
-        </p>
+        </div>
       )}
     </div>
   );
