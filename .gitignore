@@ -48,3 +48,5 @@ Thumbs.db
 .cache/
 .local/
 artifacts/api-server/data/trendyol-creds.json
+artifacts/data/
+**/trendyol-creds.json

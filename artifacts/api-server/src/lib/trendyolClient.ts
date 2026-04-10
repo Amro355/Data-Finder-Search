@@ -1,13 +1,7 @@
 import { randomUUID } from "crypto";
-import fs from "fs";
-import path from "path";
-import { fileURLToPath } from "url";
 import { objectStorageClient, ObjectStorageService } from "./objectStorage";
 
 const TRENDYOL_BASE = "https://api.trendyol.com/sapigw";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CREDS_FILE = path.resolve(__dirname, "../../data/trendyol-creds.json");
 
 export interface TrendyolCredentials {
   supplierId: string;
@@ -16,23 +10,12 @@ export interface TrendyolCredentials {
   integrationRef: string;
 }
 
-function readCredsFile(): TrendyolCredentials | null {
-  try {
-    if (!fs.existsSync(CREDS_FILE)) return null;
-    const raw = fs.readFileSync(CREDS_FILE, "utf-8");
-    const parsed = JSON.parse(raw) as Partial<TrendyolCredentials>;
-    if (parsed.supplierId && parsed.apiKey && parsed.apiSecret && parsed.integrationRef) {
-      return parsed as TrendyolCredentials;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
+// In-memory credential store — never written to disk or returned by any endpoint.
+// Priority: environment variables (set via Replit Secrets) → runtime-saved via POST /credentials.
+let _savedCredentials: TrendyolCredentials | null = null;
 
 export function saveCredentials(creds: TrendyolCredentials): void {
-  fs.mkdirSync(path.dirname(CREDS_FILE), { recursive: true });
-  fs.writeFileSync(CREDS_FILE, JSON.stringify(creds, null, 2), { mode: 0o600 });
+  _savedCredentials = { ...creds };
 }
 
 export function getEnvCredentials(): TrendyolCredentials | null {
@@ -43,7 +26,7 @@ export function getEnvCredentials(): TrendyolCredentials | null {
   if (supplierId && apiKey && apiSecret && integrationRef) {
     return { supplierId, apiKey, apiSecret, integrationRef };
   }
-  return readCredsFile();
+  return _savedCredentials;
 }
 
 export function isCredentialsConfigured(): boolean {
