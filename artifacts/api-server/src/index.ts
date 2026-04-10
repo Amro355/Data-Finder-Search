@@ -1,6 +1,6 @@
 import app from "./app";
 import { logger } from "./lib/logger";
-import { isCredentialsConfigured, getCredentials } from "./lib/trendyolClient";
+import { loadCredentials } from "./lib/trendyolClient";
 
 const rawPort = process.env["PORT"];
 
@@ -16,14 +16,14 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-// Log Trendyol credentials status at startup.
-// Credentials are read from TRENDYOL_* Replit Secrets / environment variables.
-if (isCredentialsConfigured()) {
-  const creds = getCredentials();
-  logger.info({ supplierId: creds?.supplierId }, "Trendyol credentials configured via environment");
-} else {
-  logger.warn("Trendyol credentials not configured — set TRENDYOL_API_KEY, TRENDYOL_API_SECRET, TRENDYOL_SUPPLIER_ID, TRENDYOL_INTEGRATION_REF in Replit Secrets");
-}
+// Load Trendyol credentials at startup.
+// Priority: TRENDYOL_* Replit Secrets (env vars) → AES-256-GCM encrypted Replit KV → none.
+loadCredentials()
+  .then((c) => {
+    if (c) logger.info({ supplierId: c.supplierId }, "Trendyol credentials ready");
+    else logger.warn("Trendyol credentials not found — use the Settings dialog or set TRENDYOL_* env vars");
+  })
+  .catch((err) => logger.warn({ err }, "Could not load Trendyol credentials on startup"));
 
 app.listen(port, (err) => {
   if (err) {

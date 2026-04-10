@@ -16,6 +16,7 @@ import {
   getPublicBaseUrl,
   getCredentials,
   isCredentialsConfigured,
+  saveCredentials,
   type TrendyolCredentials,
   type TrendyolAttribute,
 } from "../../lib/trendyolClient";
@@ -591,16 +592,15 @@ router.get("/credentials", (_req, res) => {
  * Replit Secrets (env vars) serve as the durable store across restarts.
  * Secret values are never returned by any endpoint.
  */
-router.post("/credentials", express.json(), requireOwner, (req, res) => {
+router.post("/credentials", express.json(), requireOwner, async (req, res) => {
   const { supplierId, apiKey, apiSecret, integrationRef } = req.body as Partial<TrendyolCredentials>;
   if (!supplierId || !apiKey || !apiSecret || !integrationRef) {
     res.status(400).json({ error: "جميع الحقول مطلوبة: supplierId, apiKey, apiSecret, integrationRef" });
     return;
   }
-  process.env.TRENDYOL_SUPPLIER_ID = supplierId;
-  process.env.TRENDYOL_API_KEY = apiKey;
-  process.env.TRENDYOL_API_SECRET = apiSecret;
-  process.env.TRENDYOL_INTEGRATION_REF = integrationRef;
+  // Persist credentials as AES-256-GCM ciphertext in Replit KV (survives restarts)
+  // and mirror to process.env for fast in-process reads.
+  await saveCredentials({ supplierId, apiKey, apiSecret, integrationRef });
   res.json({ success: true, supplierId });
 });
 
