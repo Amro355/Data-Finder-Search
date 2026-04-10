@@ -1,15 +1,10 @@
 import { randomUUID } from "crypto";
-import fs from "fs";
-import path from "path";
-import { fileURLToPath } from "url";
 import { objectStorageClient, ObjectStorageService } from "./objectStorage";
 
 const TRENDYOL_BASE = "https://api.trendyol.com/sapigw";
 
-// Resolve the data directory relative to this compiled file in dist/.
-// dist/ → ../data/ = artifacts/api-server/data/  (gitignored via .gitignore)
-const _fileDir = path.dirname(fileURLToPath(import.meta.url));
-const CREDS_FILE = path.resolve(_fileDir, "../data/trendyol-creds.json");
+// Replit KV Database key used to persist Trendyol credentials across restarts.
+const CREDS_DB_KEY = "trendyol_credentials";
 
 export interface TrendyolCredentials {
   supplierId: string;
@@ -18,10 +13,19 @@ export interface TrendyolCredentials {
   integrationRef: string;
 }
 
-function readCredsFile(): TrendyolCredentials | null {
+/**
+ * Read credentials from Replit's persistent KV database (REPLIT_DB_URL).
+ * Returns null if the database is unavailable or no credentials are stored.
+ */
+async function readCredentialsFromDb(): Promise<TrendyolCredentials | null> {
+  const dbUrl = process.env.REPLIT_DB_URL;
+  if (!dbUrl) return null;
   try {
-    if (!fs.existsSync(CREDS_FILE)) return null;
-    const parsed = JSON.parse(fs.readFileSync(CREDS_FILE, "utf-8")) as Partial<TrendyolCredentials>;
+    const res = await fetch(`${dbUrl}/${encodeURIComponent(CREDS_DB_KEY)}`);
+    if (!res.ok) return null;
+    const raw = await res.text();
+    if (!raw) return null;
+    const parsed = JSON.parse(decodeURIComponent(raw)) as Partial<TrendyolCredentials>;
     if (parsed.supplierId && parsed.apiKey && parsed.apiSecret && parsed.integrationRef) {
       return parsed as TrendyolCredentials;
     }
@@ -32,33 +36,47 @@ function readCredsFile(): TrendyolCredentials | null {
 }
 
 /**
- * Persist credentials to a gitignored JSON file in artifacts/api-server/data/.
- * Also sets process.env for immediate use without restart.
- * Priority on load: env vars (Replit Secrets) > persisted file.
+ * Persist credentials in Replit's KV database so they survive server restarts.
+ * Also writes to process.env so publish works immediately in the running process.
+ * Priority on load: TRENDYOL_* Replit Secrets (env vars) > KV database.
  */
-export function saveCredentials(creds: TrendyolCredentials): void {
-  fs.mkdirSync(path.dirname(CREDS_FILE), { recursive: true });
-  fs.writeFileSync(CREDS_FILE, JSON.stringify(creds, null, 2), { mode: 0o600 });
-  // Also update the running process so publish works immediately.
+export async function saveCredentials(creds: TrendyolCredentials): Promise<void> {
+  const dbUrl = process.env.REPLIT_DB_URL;
+  if (dbUrl) {
+    const body = `${encodeURIComponent(CREDS_DB_KEY)}=${encodeURIComponent(JSON.stringify(creds))}`;
+    await fetch(dbUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+    });
+  }
   process.env.TRENDYOL_SUPPLIER_ID = creds.supplierId;
   process.env.TRENDYOL_API_KEY = creds.apiKey;
   process.env.TRENDYOL_API_SECRET = creds.apiSecret;
   process.env.TRENDYOL_INTEGRATION_REF = creds.integrationRef;
 }
 
+/**
+ * Load credentials: env vars (Replit Secrets) > KV database.
+ * Async because the KV fallback is a network call.
+ */
+export async function loadCredentials(): Promise<TrendyolCredentials | null> {
+  const { TRENDYOL_SUPPLIER_ID: s, TRENDYOL_API_KEY: k, TRENDYOL_API_SECRET: sec, TRENDYOL_INTEGRATION_REF: r } = process.env;
+  if (s && k && sec && r) return { supplierId: s, apiKey: k, apiSecret: sec, integrationRef: r };
+  const dbCreds = await readCredentialsFromDb();
+  if (dbCreds) {
+    process.env.TRENDYOL_SUPPLIER_ID = dbCreds.supplierId;
+    process.env.TRENDYOL_API_KEY = dbCreds.apiKey;
+    process.env.TRENDYOL_API_SECRET = dbCreds.apiSecret;
+    process.env.TRENDYOL_INTEGRATION_REF = dbCreds.integrationRef;
+    return dbCreds;
+  }
+  return null;
+}
+
 export function getCredentials(): TrendyolCredentials | null {
   const { TRENDYOL_SUPPLIER_ID: s, TRENDYOL_API_KEY: k, TRENDYOL_API_SECRET: sec, TRENDYOL_INTEGRATION_REF: r } = process.env;
   if (s && k && sec && r) return { supplierId: s, apiKey: k, apiSecret: sec, integrationRef: r };
-  // Fallback: read from gitignored credentials file (persisted across restarts).
-  const fileCreds = readCredsFile();
-  if (fileCreds) {
-    // Populate process.env so subsequent calls skip file I/O.
-    process.env.TRENDYOL_SUPPLIER_ID = fileCreds.supplierId;
-    process.env.TRENDYOL_API_KEY = fileCreds.apiKey;
-    process.env.TRENDYOL_API_SECRET = fileCreds.apiSecret;
-    process.env.TRENDYOL_INTEGRATION_REF = fileCreds.integrationRef;
-    return fileCreds;
-  }
   return null;
 }
 

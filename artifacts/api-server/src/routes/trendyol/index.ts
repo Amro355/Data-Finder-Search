@@ -589,17 +589,16 @@ router.get("/credentials", (_req, res) => {
 /**
  * POST /api/trendyol/credentials
  * Body (JSON): { supplierId, apiKey, apiSecret, integrationRef }
- * Sets credentials as process environment variables for this server session.
- * For persistence across restarts, set TRENDYOL_* via Replit Secrets.
- * Actual credential values are never returned by any endpoint.
+ * Persists credentials to Replit KV database (survives server restarts) and
+ * updates process.env for immediate use.  Actual secret values are never returned.
  */
-router.post("/credentials", express.json(), (req, res) => {
+router.post("/credentials", express.json(), async (req, res) => {
   const { supplierId, apiKey, apiSecret, integrationRef } = req.body as Partial<TrendyolCredentials>;
   if (!supplierId || !apiKey || !apiSecret || !integrationRef) {
     res.status(400).json({ error: "جميع الحقول مطلوبة: supplierId, apiKey, apiSecret, integrationRef" });
     return;
   }
-  saveCredentials({ supplierId, apiKey, apiSecret, integrationRef });
+  await saveCredentials({ supplierId, apiKey, apiSecret, integrationRef });
   res.json({ success: true, supplierId });
 });
 
