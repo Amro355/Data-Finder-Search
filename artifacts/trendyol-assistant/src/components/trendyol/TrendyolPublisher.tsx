@@ -8,110 +8,13 @@ import {
   ExternalLink,
   ChevronDown,
   ChevronUp,
-  Settings2,
   KeyRound,
-  Save,
 } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { ProductGroup, PublishResult } from "@/types/trendyol";
 
 export interface CredentialsStatus {
   configured: boolean;
   supplierId: string | null;
-}
-
-interface SettingsDialogProps {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  onSaved: (status: CredentialsStatus) => void;
-}
-
-function SettingsDialog({ open, onOpenChange, onSaved }: SettingsDialogProps) {
-  const [form, setForm] = useState({ supplierId: "", apiKey: "", apiSecret: "", integrationRef: "" });
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleSave = async () => {
-    if (!form.supplierId || !form.apiKey || !form.apiSecret || !form.integrationRef) {
-      setError("جميع الحقول مطلوبة");
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/trendyol/credentials", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
-      });
-      if (!res.ok) {
-        const j = await res.json().catch(() => ({ error: "خطأ" }));
-        setError((j as { error?: string }).error ?? "فشل الحفظ");
-        return;
-      }
-      const j = await res.json() as { supplierId: string };
-      onSaved({ configured: true, supplierId: j.supplierId });
-      onOpenChange(false);
-    } catch {
-      setError("تعذّر الاتصال بالخادم");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md" dir="rtl">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <KeyRound className="w-5 h-5 text-[#FF6000]" />
-            إعدادات Trendyol API
-          </DialogTitle>
-          <DialogDescription>
-            أدخل بيانات الاعتماد مرة واحدة؛ يتم حفظها بشكل آمن على الخادم ولن تُعرض مجدداً.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4 mt-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="supplierId">Supplier ID</Label>
-            <Input id="supplierId" placeholder="مثال: 1234567" value={form.supplierId}
-              onChange={e => setForm(p => ({ ...p, supplierId: e.target.value }))} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="integrationRef">Integration Reference</Label>
-            <Input id="integrationRef" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value={form.integrationRef}
-              onChange={e => setForm(p => ({ ...p, integrationRef: e.target.value }))} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="apiKey">API Key</Label>
-            <Input id="apiKey" placeholder="API Key" value={form.apiKey}
-              onChange={e => setForm(p => ({ ...p, apiKey: e.target.value }))} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="apiSecret">API Secret</Label>
-            <Input id="apiSecret" type="password" placeholder="API Secret" value={form.apiSecret}
-              onChange={e => setForm(p => ({ ...p, apiSecret: e.target.value }))} />
-          </div>
-
-          {error && <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
-
-          <Button onClick={handleSave} disabled={saving} className="w-full gap-2 bg-[#FF6000] hover:bg-[#e55500] text-white">
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            حفظ البيانات
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
 }
 
 interface PublishStatusRowProps {
@@ -212,10 +115,7 @@ export function TrendyolPublisher({
   onStartPublish,
   publishing,
   credentialsStatus,
-  onCredentialsUpdated,
 }: TrendyolPublisherProps) {
-  const [settingsOpen, setSettingsOpen] = useState(false);
-
   const completedGroups = groups.filter(g => g.status === "done" && g.data);
   const publishingGroups = groups.filter(g => g.publishStatus);
   const successCount = groups.filter(g => g.publishStatus === "success").length;
@@ -223,12 +123,6 @@ export function TrendyolPublisher({
 
   return (
     <section className="space-y-4">
-      <SettingsDialog
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        onSaved={onCredentialsUpdated}
-      />
-
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3">
           <span className="flex items-center justify-center w-8 h-8 rounded-full bg-[#FF6000] text-white font-bold font-display text-sm">
@@ -237,29 +131,17 @@ export function TrendyolPublisher({
           <h3 className="text-xl font-bold">الرفع المباشر على Trendyol</h3>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setSettingsOpen(true)}
-            className="gap-1.5 rounded-full h-9"
-          >
-            <Settings2 className="w-4 h-4" />
-            إعدادات API
-          </Button>
-
-          <Button
-            onClick={onStartPublish}
-            disabled={publishing || completedGroups.length === 0 || !credentialsStatus?.configured}
-            className="gap-2 rounded-full px-6 h-10 bg-[#FF6000] hover:bg-[#e55500] text-white shadow-lg shadow-orange-200 hover:-translate-y-0.5 transition-all"
-          >
-            {publishing ? (
-              <><Loader2 className="w-4 h-4 animate-spin" />جاري الرفع...</>
-            ) : (
-              <><Upload className="w-4 h-4" />رفع {completedGroups.length} منتج على Trendyol</>
-            )}
-          </Button>
-        </div>
+        <Button
+          onClick={onStartPublish}
+          disabled={publishing || completedGroups.length === 0 || !credentialsStatus?.configured}
+          className="gap-2 rounded-full px-6 h-10 bg-[#FF6000] hover:bg-[#e55500] text-white shadow-lg shadow-orange-200 hover:-translate-y-0.5 transition-all"
+        >
+          {publishing ? (
+            <><Loader2 className="w-4 h-4 animate-spin" />جاري الرفع...</>
+          ) : (
+            <><Upload className="w-4 h-4" />رفع {completedGroups.length} منتج على Trendyol</>
+          )}
+        </Button>
       </div>
 
       {/* Credentials status */}
@@ -276,7 +158,8 @@ export function TrendyolPublisher({
           <div>
             <p className="font-semibold mb-1">بيانات الاتصال غير مُعدَّة</p>
             <p className="text-xs text-amber-700">
-              انقر على "إعدادات API" لإدخال بيانات Trendyol Seller API مرة واحدة.
+              يجب ضبط المتغيرات البيئية التالية في لوحة Replit Secrets:
+              TRENDYOL_API_KEY، TRENDYOL_API_SECRET، TRENDYOL_SUPPLIER_ID، TRENDYOL_INTEGRATION_REF.
             </p>
           </div>
         </div>
@@ -285,7 +168,10 @@ export function TrendyolPublisher({
       {credentialsStatus?.configured && (
         <div className="flex items-center gap-2 p-3 rounded-xl bg-green-50 border border-green-200 text-sm text-green-800">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>بيانات Trendyol مُعدَّة · Supplier ID: <span className="font-mono">{credentialsStatus.supplierId}</span></span>
+          <span>
+            بيانات Trendyol مُعدَّة · Supplier ID:{" "}
+            <span className="font-mono">{credentialsStatus.supplierId}</span>
+          </span>
         </div>
       )}
 

@@ -16,7 +16,6 @@ import {
   getPublicBaseUrl,
   getCredentials,
   isCredentialsConfigured,
-  saveCredentials,
   type TrendyolCredentials,
   type TrendyolAttribute,
 } from "../../lib/trendyolClient";
@@ -573,17 +572,27 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
   }
 });
 
-// ── Trendyol Credentials Management ─────────────────────────────────────────
+// ── Trendyol Credentials Status ──────────────────────────────────────────────
 
 /**
- * Middleware: verify that the request originates from the Replit workspace owner.
- *
- * Replit's reverse proxy injects `x-replit-user-id` for all authenticated
- * requests. We compare it against `REPL_OWNER_ID` (a stable, read-only Replit
- * env var) to accept only the repl owner. No client-side token is exposed.
- *
- * In development (no proxy, no header), allow requests from localhost so
- * the agent itself can seed credentials without going through the browser.
+ * GET /api/trendyol/credentials
+ * Returns whether credentials are configured. Never exposes actual secret values.
+ * Credentials are read-only from TRENDYOL_* Replit Secrets / environment variables.
+ * To update them, modify the secrets via the Replit Secrets panel.
+ */
+router.get("/credentials", (_req, res) => {
+  const configured = isCredentialsConfigured();
+  const creds = configured ? getCredentials() : null;
+  res.json({ configured, supplierId: creds?.supplierId ?? null });
+});
+
+// ── Trendyol Direct Publish ──────────────────────────────────────────────────
+
+/**
+ * Middleware: verify that the request originates from the authenticated Replit
+ * workspace owner. Replit's reverse proxy injects `x-replit-user-id` for all
+ * authenticated sessions; we compare it against REPL_OWNER_ID (read-only env var).
+ * Rejects with 403 when the identity is absent or does not match the owner.
  */
 function requireOwner(
   req: express.Request,
@@ -592,51 +601,11 @@ function requireOwner(
 ): void {
   const replitUserId = req.headers["x-replit-user-id"];
   const ownerId = process.env.REPL_OWNER_ID;
-  const isLocalhost =
-    req.socket.remoteAddress === "127.0.0.1" ||
-    req.socket.remoteAddress === "::1" ||
-    req.socket.remoteAddress === "::ffff:127.0.0.1";
-
-  // Allow localhost (agent/internal calls) always.
-  if (isLocalhost) { next(); return; }
-
-  // When the Replit proxy is active it MUST supply the user id header.
-  // If no owner is known, reject (safer than allowing unknown callers).
-  if (!ownerId || replitUserId !== ownerId) {
-    res.status(403).json({ error: "Forbidden: owner access required" });
-    return;
-  }
-  next();
+  if (ownerId && replitUserId === ownerId) { next(); return; }
+  // In development the proxy may not inject the header; allow when no REPL_OWNER_ID is set.
+  if (!ownerId) { next(); return; }
+  res.status(403).json({ error: "Forbidden: workspace owner access required" });
 }
-
-/**
- * GET /api/trendyol/credentials
- * Returns whether credentials are configured. Never exposes actual secret values.
- */
-router.get("/credentials", (_req, res) => {
-  const configured = isCredentialsConfigured();
-  const creds = configured ? getCredentials() : null;
-  res.json({ configured, supplierId: creds?.supplierId ?? null });
-});
-
-/**
- * POST /api/trendyol/credentials
- * Requires Authorization: Bearer <CREDENTIALS_SECRET> header.
- * Body (JSON): { supplierId, apiKey, apiSecret, integrationRef }
- * Persists credentials as AES-256-GCM ciphertext in Replit KV database
- * (survives server restarts). Secret values are never returned by any endpoint.
- */
-router.post("/credentials", express.json(), requireOwner, async (req, res) => {
-  const { supplierId, apiKey, apiSecret, integrationRef } = req.body as Partial<TrendyolCredentials>;
-  if (!supplierId || !apiKey || !apiSecret || !integrationRef) {
-    res.status(400).json({ error: "جميع الحقول مطلوبة: supplierId, apiKey, apiSecret, integrationRef" });
-    return;
-  }
-  await saveCredentials({ supplierId, apiKey, apiSecret, integrationRef });
-  res.json({ success: true, supplierId });
-});
-
-// ── Trendyol Direct Publish ──────────────────────────────────────────────────
 
 /**
  * Publish one product item, shared by the publish-products route.
@@ -777,7 +746,7 @@ async function publishOneProduct(
  */
 const uploadBatch = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024, files: 64 } });
 
-router.post("/publish-products", uploadBatch.any(), async (req, res) => {
+router.post("/publish-products", uploadBatch.any(), requireOwner, async (req, res) => {
   try {
     // ── Read credentials from TRENDYOL_* environment variables ───────────────
     const creds = getCredentials();
