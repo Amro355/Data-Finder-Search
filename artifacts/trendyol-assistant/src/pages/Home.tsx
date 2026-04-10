@@ -20,7 +20,7 @@ import { ProductGroupCard } from "@/components/trendyol/ProductGroup";
 import { ResultsTable } from "@/components/trendyol/ResultsTable";
 import { useAnalyzeProduct, useBuiltinCategories, fetchGeneratePhotos } from "@/hooks/use-trendyol";
 import { PhotoGeneratorDialog } from "@/components/trendyol/PhotoGenerator";
-import { TrendyolPublisher } from "@/components/trendyol/TrendyolPublisher";
+import { TrendyolPublisher, type CredentialsStatus } from "@/components/trendyol/TrendyolPublisher";
 import { Category, ProductGroup, TrendyolProduct, PublishResult } from "@/types/trendyol";
 import JSZip from "jszip";
 import { useToast } from "@/hooks/use-toast";
@@ -33,7 +33,7 @@ export default function Home() {
   const [photoDialogOpen, setPhotoDialogOpen] = useState(false);
   const [generatingAllPhotos, setGeneratingAllPhotos] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const [credentialsStatus, setCredentialsStatus] = useState<{ configured: boolean; supplierId: string | null } | null>(null);
+  const [credentialsStatus, setCredentialsStatus] = useState<CredentialsStatus | null>(null);
   const { toast } = useToast();
   const analyzeMutation = useAnalyzeProduct();
   const { data: builtinData, isLoading: loadingBuiltin } = useBuiltinCategories();
@@ -620,6 +620,7 @@ export default function Home() {
             onStartPublish={handlePublishAll}
             publishing={publishing}
             credentialsStatus={credentialsStatus}
+            onCredentialsUpdated={setCredentialsStatus}
           />
         )}
 

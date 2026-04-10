@@ -1,7 +1,13 @@
 import { randomUUID } from "crypto";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 import { objectStorageClient, ObjectStorageService } from "./objectStorage";
 
 const TRENDYOL_BASE = "https://api.trendyol.com/sapigw";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const CREDS_FILE = path.resolve(__dirname, "../../data/trendyol-creds.json");
 
 export interface TrendyolCredentials {
   supplierId: string;
@@ -10,22 +16,38 @@ export interface TrendyolCredentials {
   integrationRef: string;
 }
 
+function readCredsFile(): TrendyolCredentials | null {
+  try {
+    if (!fs.existsSync(CREDS_FILE)) return null;
+    const raw = fs.readFileSync(CREDS_FILE, "utf-8");
+    const parsed = JSON.parse(raw) as Partial<TrendyolCredentials>;
+    if (parsed.supplierId && parsed.apiKey && parsed.apiSecret && parsed.integrationRef) {
+      return parsed as TrendyolCredentials;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCredentials(creds: TrendyolCredentials): void {
+  fs.mkdirSync(path.dirname(CREDS_FILE), { recursive: true });
+  fs.writeFileSync(CREDS_FILE, JSON.stringify(creds, null, 2), { mode: 0o600 });
+}
+
 export function getEnvCredentials(): TrendyolCredentials | null {
   const supplierId = process.env.TRENDYOL_SUPPLIER_ID;
   const apiKey = process.env.TRENDYOL_API_KEY;
   const apiSecret = process.env.TRENDYOL_API_SECRET;
   const integrationRef = process.env.TRENDYOL_INTEGRATION_REF;
-  if (!supplierId || !apiKey || !apiSecret || !integrationRef) return null;
-  return { supplierId, apiKey, apiSecret, integrationRef };
+  if (supplierId && apiKey && apiSecret && integrationRef) {
+    return { supplierId, apiKey, apiSecret, integrationRef };
+  }
+  return readCredsFile();
 }
 
 export function isCredentialsConfigured(): boolean {
-  return !!(
-    process.env.TRENDYOL_SUPPLIER_ID &&
-    process.env.TRENDYOL_API_KEY &&
-    process.env.TRENDYOL_API_SECRET &&
-    process.env.TRENDYOL_INTEGRATION_REF
-  );
+  return getEnvCredentials() !== null;
 }
 
 export interface TrendyolAttribute {

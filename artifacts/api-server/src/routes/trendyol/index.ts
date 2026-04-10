@@ -1,4 +1,4 @@
-import { Router, type IRouter } from "express";
+import express, { Router, type IRouter } from "express";
 import multer from "multer";
 import * as XLSX from "xlsx";
 import OpenAI from "openai";
@@ -16,6 +16,7 @@ import {
   getPublicBaseUrl,
   getEnvCredentials,
   isCredentialsConfigured,
+  saveCredentials,
   type TrendyolCredentials,
   type TrendyolAttribute,
 } from "../../lib/trendyolClient";
@@ -572,18 +573,39 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
   }
 });
 
-// ── Trendyol Credentials Status ──────────────────────────────────────────────
+// ── Trendyol Credentials Management ─────────────────────────────────────────
 
 /**
  * GET /api/trendyol/credentials
- * Returns whether Trendyol API credentials are configured (never returns actual secrets).
+ * Returns whether credentials are configured (never exposes actual secret values).
  */
 router.get("/credentials", (_req, res) => {
-  const configured = isCredentialsConfigured();
+  const creds = getEnvCredentials();
   res.json({
-    configured,
-    supplierId: configured ? process.env.TRENDYOL_SUPPLIER_ID : null,
+    configured: creds !== null,
+    supplierId: creds?.supplierId ?? null,
   });
+});
+
+/**
+ * POST /api/trendyol/credentials
+ * Body: { supplierId, apiKey, apiSecret, integrationRef }
+ * Saves credentials securely on the server side (persisted in data/trendyol-creds.json).
+ * Actual secret values are never returned by any endpoint.
+ */
+router.post("/credentials", express.json(), (req, res) => {
+  const { supplierId, apiKey, apiSecret, integrationRef } = req.body as Partial<TrendyolCredentials>;
+  if (!supplierId || !apiKey || !apiSecret || !integrationRef) {
+    res.status(400).json({ error: "جميع الحقول مطلوبة: supplierId, apiKey, apiSecret, integrationRef" });
+    return;
+  }
+  try {
+    saveCredentials({ supplierId, apiKey, apiSecret, integrationRef });
+    res.json({ success: true, supplierId });
+  } catch (err) {
+    req.log.error({ err }, "Failed to save Trendyol credentials");
+    res.status(500).json({ error: "فشل حفظ بيانات الاعتماد" });
+  }
 });
 
 // ── Trendyol Direct Publish ──────────────────────────────────────────────────
