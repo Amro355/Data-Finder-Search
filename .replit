@@ -24,3 +24,11 @@ expertMode = true
 [postMerge]
 path = "scripts/post-merge.sh"
 timeoutMs = 20000
+
+[userenv]
+
+[userenv.shared]
+TRENDYOL_SUPPLIER_ID = "1243788"
+TRENDYOL_INTEGRATION_REF = "596ef157-cb6c-47e0-a023-4bca5abdf4bc"
+TRENDYOL_API_KEY = "COlDJpzHbyCOgwLb0NNr"
+TRENDYOL_API_SECRET = "44yqWDSvi4Ro1DB0lY9k"

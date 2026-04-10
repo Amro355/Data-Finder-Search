@@ -1,17 +1,7 @@
 import React, { useState, useEffect } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Upload,
-  Settings,
   CheckCircle2,
   XCircle,
   Loader2,
@@ -19,112 +9,13 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronUp,
+  KeyRound,
 } from "lucide-react";
-import { ProductGroup, TrendyolCredentials, PublishResult } from "@/types/trendyol";
+import { ProductGroup, PublishResult } from "@/types/trendyol";
 
-const CREDS_KEY = "trendyol_creds";
-
-function loadCreds(): TrendyolCredentials | null {
-  try {
-    const raw = localStorage.getItem(CREDS_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
-
-function saveCreds(creds: TrendyolCredentials) {
-  localStorage.setItem(CREDS_KEY, JSON.stringify(creds));
-}
-
-interface SettingsDialogProps {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  onSave: (creds: TrendyolCredentials) => void;
-  initial?: TrendyolCredentials | null;
-}
-
-function SettingsDialog({ open, onOpenChange, onSave, initial }: SettingsDialogProps) {
-  const [form, setForm] = useState<TrendyolCredentials>({
-    supplierId: initial?.supplierId ?? "",
-    apiKey: initial?.apiKey ?? "",
-    apiSecret: initial?.apiSecret ?? "",
-    integrationRef: initial?.integrationRef ?? "",
-  });
-
-  useEffect(() => {
-    if (open && initial) setForm(initial);
-  }, [open, initial]);
-
-  const handleSave = () => {
-    if (!form.supplierId || !form.apiKey || !form.apiSecret || !form.integrationRef) return;
-    saveCreds(form);
-    onSave(form);
-    onOpenChange(false);
-  };
-
-  const isValid = form.supplierId && form.apiKey && form.apiSecret && form.integrationRef;
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md" dir="rtl">
-        <DialogHeader>
-          <DialogTitle className="text-right">إعدادات Trendyol API</DialogTitle>
-          <DialogDescription className="text-right text-sm text-muted-foreground">
-            أدخل بيانات الاتصال الخاصة بك من لوحة تحكم Trendyol Seller. تُحفظ محلياً في المتصفح.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4 pt-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="supplierId">Supplier ID</Label>
-            <Input
-              id="supplierId"
-              value={form.supplierId}
-              onChange={e => setForm(f => ({ ...f, supplierId: e.target.value }))}
-              placeholder="مثال: 1243788"
-              dir="ltr"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="integrationRef">Integration Reference (رقم المرجع)</Label>
-            <Input
-              id="integrationRef"
-              value={form.integrationRef}
-              onChange={e => setForm(f => ({ ...f, integrationRef: e.target.value }))}
-              placeholder="596ef157-cb6c-47e0-a023-..."
-              dir="ltr"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="apiKey">API Key</Label>
-            <Input
-              id="apiKey"
-              value={form.apiKey}
-              onChange={e => setForm(f => ({ ...f, apiKey: e.target.value }))}
-              placeholder="COlDJpzHby..."
-              dir="ltr"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="apiSecret">API Secret</Label>
-            <Input
-              id="apiSecret"
-              type="password"
-              value={form.apiSecret}
-              onChange={e => setForm(f => ({ ...f, apiSecret: e.target.value }))}
-              placeholder="••••••••••••"
-              dir="ltr"
-            />
-          </div>
-          <Button onClick={handleSave} disabled={!isValid} className="w-full">
-            حفظ بيانات الاتصال
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
+interface CredentialsStatus {
+  configured: boolean;
+  supplierId: string | null;
 }
 
 interface PublishStatusRowProps {
@@ -138,7 +29,7 @@ function PublishStatusRow({ group }: PublishStatusRowProps) {
   const pr = group.publishResult;
 
   return (
-    <div className={`flex flex-col rounded-xl border px-4 py-3 gap-2 text-sm transition-colors ${
+    <div className={`flex flex-col rounded-xl border px-4 py-3 gap-1.5 text-sm transition-colors ${
       ps === "success" ? "bg-green-50 border-green-200"
       : ps === "error" ? "bg-red-50 border-red-200"
       : "bg-muted/40 border-muted"
@@ -151,24 +42,38 @@ function PublishStatusRow({ group }: PublishStatusRowProps) {
 
         <span className="font-medium flex-1 truncate">{title}</span>
 
-        {ps === "uploading" && <span className="text-xs text-muted-foreground">جاري الرفع...</span>}
-        {ps === "success" && pr?.batchRequestId && (
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-green-700 font-mono">{pr.batchRequestId}</span>
-            <a
-              href={`https://partner.trendyol.com/product/list`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-green-600 hover:text-green-800"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
+        {ps === "uploading" && <span className="text-xs text-muted-foreground">جاري الرفع والمعالجة...</span>}
+
+        {ps === "success" && (
+          <div className="flex items-center gap-2 shrink-0">
+            {pr?.batchStatusUrl ? (
+              <a
+                href={pr.batchStatusUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-green-700 hover:text-green-900 flex items-center gap-1 underline underline-offset-2"
+              >
+                تتبع الدُفعة
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            ) : (
+              <a
+                href="https://partner.trendyol.com/product/list"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-green-700 hover:text-green-900 flex items-center gap-1 underline underline-offset-2"
+              >
+                عرض المنتجات
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
           </div>
         )}
+
         {ps === "error" && (
           <button
             onClick={() => setExpanded(v => !v)}
-            className="text-red-500 hover:text-red-700 flex items-center gap-1 text-xs"
+            className="text-red-500 hover:text-red-700 flex items-center gap-1 text-xs shrink-0"
           >
             تفاصيل {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
           </button>
@@ -186,7 +91,10 @@ function PublishStatusRow({ group }: PublishStatusRowProps) {
 
       {ps === "success" && pr?.imagesUploaded !== undefined && (
         <div className="text-xs text-green-700">
-          تم رفع {pr.imagesUploaded} صورة · تمت إضافة المنتج بنجاح
+          رُفعت {pr.imagesUploaded} صورة · تمت إضافة المنتج بنجاح إلى دُفعة المعالجة
+          {pr.batchRequestId && (
+            <span className="mr-2 font-mono opacity-70">(#{pr.batchRequestId.slice(0, 12)}...)</span>
+          )}
         </div>
       )}
     </div>
@@ -195,30 +103,14 @@ function PublishStatusRow({ group }: PublishStatusRowProps) {
 
 interface TrendyolPublisherProps {
   groups: ProductGroup[];
-  onStartPublish: (creds: TrendyolCredentials) => void;
+  onStartPublish: () => void;
   publishing: boolean;
+  credentialsStatus: CredentialsStatus | null;
 }
 
-export function TrendyolPublisher({ groups, onStartPublish, publishing }: TrendyolPublisherProps) {
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [creds, setCreds] = useState<TrendyolCredentials | null>(loadCreds);
-
+export function TrendyolPublisher({ groups, onStartPublish, publishing, credentialsStatus }: TrendyolPublisherProps) {
   const completedGroups = groups.filter(g => g.status === "done" && g.data);
   const publishingGroups = groups.filter(g => g.publishStatus);
-
-  const handlePublishClick = () => {
-    if (!creds) {
-      setSettingsOpen(true);
-    } else {
-      onStartPublish(creds);
-    }
-  };
-
-  const handleCredsUpdate = (newCreds: TrendyolCredentials) => {
-    setCreds(newCreds);
-    onStartPublish(newCreds);
-  };
-
   const successCount = groups.filter(g => g.publishStatus === "success").length;
   const errorCount = groups.filter(g => g.publishStatus === "error").length;
 
@@ -232,51 +124,54 @@ export function TrendyolPublisher({ groups, onStartPublish, publishing }: Trendy
           <h3 className="text-xl font-bold">الرفع المباشر على Trendyol</h3>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setSettingsOpen(true)}
-            className="gap-1.5 text-xs"
-          >
-            <Settings className="w-3.5 h-3.5" />
-            {creds ? "تعديل الإعدادات" : "إعداد الاتصال"}
-          </Button>
-
-          <Button
-            onClick={handlePublishClick}
-            disabled={publishing || completedGroups.length === 0}
-            className="gap-2 rounded-full px-6 h-10 bg-[#FF6000] hover:bg-[#e55500] text-white shadow-lg shadow-orange-200 hover:-translate-y-0.5 transition-all"
-          >
-            {publishing ? (
-              <><Loader2 className="w-4 h-4 animate-spin" />جاري الرفع...</>
-            ) : (
-              <><Upload className="w-4 h-4" />رفع {completedGroups.length} منتج على Trendyol</>
-            )}
-          </Button>
-        </div>
+        <Button
+          onClick={onStartPublish}
+          disabled={publishing || completedGroups.length === 0 || !credentialsStatus?.configured}
+          className="gap-2 rounded-full px-6 h-10 bg-[#FF6000] hover:bg-[#e55500] text-white shadow-lg shadow-orange-200 hover:-translate-y-0.5 transition-all"
+        >
+          {publishing ? (
+            <><Loader2 className="w-4 h-4 animate-spin" />جاري الرفع...</>
+          ) : (
+            <><Upload className="w-4 h-4" />رفع {completedGroups.length} منتج على Trendyol</>
+          )}
+        </Button>
       </div>
 
-      {!creds && (
-        <div className="flex items-center gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-800">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>يجب إدخال بيانات Trendyol API أولاً. انقر على "إعداد الاتصال".</span>
+      {/* Credentials status */}
+      {credentialsStatus === null && (
+        <div className="flex items-center gap-2 p-3 rounded-xl bg-muted/50 border text-sm text-muted-foreground">
+          <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+          <span>جاري التحقق من إعدادات الاتصال...</span>
         </div>
       )}
 
-      {creds && (
+      {credentialsStatus && !credentialsStatus.configured && (
+        <div className="flex items-start gap-3 p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-800">
+          <KeyRound className="w-5 h-5 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-semibold mb-1">بيانات الاتصال غير مُعدَّة</p>
+            <p className="text-xs text-amber-700">
+              يجب ضبط متغيرات البيئة التالية من لوحة Replit Secrets:<br />
+              <code className="font-mono">TRENDYOL_SUPPLIER_ID · TRENDYOL_API_KEY · TRENDYOL_API_SECRET · TRENDYOL_INTEGRATION_REF</code>
+            </p>
+          </div>
+        </div>
+      )}
+
+      {credentialsStatus?.configured && (
         <div className="flex items-center gap-2 p-3 rounded-xl bg-green-50 border border-green-200 text-sm text-green-800">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>بيانات الاتصال محفوظة · Supplier ID: {creds.supplierId}</span>
+          <span>بيانات Trendyol مُعدَّة · Supplier ID: <span className="font-mono">{credentialsStatus.supplierId}</span></span>
         </div>
       )}
 
+      {/* Per-product results */}
       {publishingGroups.length > 0 && (
         <div className="space-y-2">
-          {successCount + errorCount > 0 && (
+          {(successCount + errorCount) > 0 && (
             <div className="flex items-center gap-4 text-sm font-medium">
-              {successCount > 0 && <span className="text-green-700">✓ {successCount} منتج نجح</span>}
-              {errorCount > 0 && <span className="text-red-600">✗ {errorCount} منتج فشل</span>}
+              {successCount > 0 && <span className="text-green-700">✓ نجح {successCount} منتج</span>}
+              {errorCount > 0 && <span className="text-red-600">✗ فشل {errorCount} منتج</span>}
             </div>
           )}
           <div className="space-y-2">
@@ -287,12 +182,11 @@ export function TrendyolPublisher({ groups, onStartPublish, publishing }: Trendy
         </div>
       )}
 
-      <SettingsDialog
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        onSave={handleCredsUpdate}
-        initial={creds}
-      />
+      {credentialsStatus?.configured && completedGroups.length > 0 && !publishing && publishingGroups.length === 0 && (
+        <p className="text-xs text-muted-foreground">
+          سيُرفع كل منتج محلل مع صوره الأصلية مباشرةً. الصور تُخزّن على خوادمنا وترسل إلى Trendyol كروابط HTTP.
+        </p>
+      )}
     </section>
   );
 }

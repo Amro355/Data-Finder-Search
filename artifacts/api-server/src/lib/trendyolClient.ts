@@ -10,6 +10,24 @@ export interface TrendyolCredentials {
   integrationRef: string;
 }
 
+export function getEnvCredentials(): TrendyolCredentials | null {
+  const supplierId = process.env.TRENDYOL_SUPPLIER_ID;
+  const apiKey = process.env.TRENDYOL_API_KEY;
+  const apiSecret = process.env.TRENDYOL_API_SECRET;
+  const integrationRef = process.env.TRENDYOL_INTEGRATION_REF;
+  if (!supplierId || !apiKey || !apiSecret || !integrationRef) return null;
+  return { supplierId, apiKey, apiSecret, integrationRef };
+}
+
+export function isCredentialsConfigured(): boolean {
+  return !!(
+    process.env.TRENDYOL_SUPPLIER_ID &&
+    process.env.TRENDYOL_API_KEY &&
+    process.env.TRENDYOL_API_SECRET &&
+    process.env.TRENDYOL_INTEGRATION_REF
+  );
+}
+
 export interface TrendyolAttribute {
   attributeId: number;
   customAttributeValue?: string;

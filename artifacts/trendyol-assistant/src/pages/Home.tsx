@@ -21,7 +21,7 @@ import { ResultsTable } from "@/components/trendyol/ResultsTable";
 import { useAnalyzeProduct, useBuiltinCategories, fetchGeneratePhotos } from "@/hooks/use-trendyol";
 import { PhotoGeneratorDialog } from "@/components/trendyol/PhotoGenerator";
 import { TrendyolPublisher } from "@/components/trendyol/TrendyolPublisher";
-import { Category, ProductGroup, TrendyolProduct, TrendyolCredentials, PublishResult } from "@/types/trendyol";
+import { Category, ProductGroup, TrendyolProduct, PublishResult } from "@/types/trendyol";
 import JSZip from "jszip";
 import { useToast } from "@/hooks/use-toast";
 
@@ -33,6 +33,7 @@ export default function Home() {
   const [photoDialogOpen, setPhotoDialogOpen] = useState(false);
   const [generatingAllPhotos, setGeneratingAllPhotos] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [credentialsStatus, setCredentialsStatus] = useState<{ configured: boolean; supplierId: string | null } | null>(null);
   const { toast } = useToast();
   const analyzeMutation = useAnalyzeProduct();
   const { data: builtinData, isLoading: loadingBuiltin } = useBuiltinCategories();
@@ -42,6 +43,13 @@ export default function Home() {
       setCategories(builtinData.categories);
     }
   }, [builtinData, customCategoryLoaded]);
+
+  useEffect(() => {
+    fetch("/api/trendyol/credentials")
+      .then(r => r.json())
+      .then(data => setCredentialsStatus(data))
+      .catch(() => setCredentialsStatus({ configured: false, supplierId: null }));
+  }, []);
 
   const handleCategoriesParsed = (parsedCategories: Category[]) => {
     setCategories(parsedCategories);
@@ -288,7 +296,7 @@ export default function Home() {
     toast({ title: "تم تصدير CSV بنجاح", description: "تم تنزيل ملف CSV بترميز UTF-8." });
   };
 
-  const handlePublishAll = async (creds: TrendyolCredentials) => {
+  const handlePublishAll = async () => {
     const toPublish = groups.filter(g => g.status === "done" && g.data);
     if (toPublish.length === 0) return;
 
@@ -299,38 +307,67 @@ export default function Home() {
         : g
     ));
 
-    for (const group of toPublish) {
-      try {
-        const formData = new FormData();
-        formData.append("credentials", JSON.stringify(creds));
-        formData.append("product", JSON.stringify(group.data ?? {}));
-        group.images.slice(0, 8).forEach(img => formData.append("images", img));
+    try {
+      const formData = new FormData();
 
-        const res = await fetch("/api/trendyol/publish-product", {
-          method: "POST",
-          body: formData,
-        });
-        const result: PublishResult = await res.json();
+      // Append all products as a JSON array
+      const productsPayload = toPublish.map(g => ({ id: g.id, product: g.data ?? {} }));
+      formData.append("products", JSON.stringify(productsPayload));
 
-        setGroups(prev => prev.map(g =>
-          g.id === group.id
-            ? { ...g, publishStatus: result.success ? "success" : "error", publishResult: result }
-            : g
-        ));
-      } catch (err) {
-        setGroups(prev => prev.map(g =>
-          g.id === group.id
-            ? { ...g, publishStatus: "error", publishResult: { success: false, error: (err as Error).message } }
-            : g
-        ));
+      // Append images per product using field name images_<productId>
+      for (const group of toPublish) {
+        group.images.slice(0, 8).forEach(img => formData.append(`images_${group.id}`, img));
       }
-    }
 
-    setPublishing(false);
-    toast({
-      title: "اكتمل الرفع",
-      description: `تم معالجة ${toPublish.length} منتج. تحقق من التفاصيل أدناه.`,
-    });
+      const res = await fetch("/api/trendyol/publish-products", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({ error: "خطأ في الشبكة" }));
+        toast({ title: "فشل الرفع", description: errBody.error ?? "خطأ غير معروف", variant: "destructive" });
+        setGroups(prev => prev.map(g =>
+          toPublish.find(p => p.id === g.id)
+            ? { ...g, publishStatus: "error", publishResult: { success: false, error: errBody.error ?? "فشل الرفع" } }
+            : g
+        ));
+        return;
+      }
+
+      const body: { results: Array<{ id: string; success: boolean; batchRequestId?: string; batchStatusUrl?: string | null; productListUrl?: string; error?: string; details?: unknown; imagesUploaded?: number }> } = await res.json();
+
+      setGroups(prev => prev.map(g => {
+        const r = body.results.find(x => x.id === g.id);
+        if (!r) return g;
+        const publishResult: PublishResult = {
+          success: r.success,
+          batchRequestId: r.batchRequestId,
+          batchStatusUrl: r.batchStatusUrl ?? null,
+          productListUrl: r.productListUrl,
+          error: r.error,
+          details: r.details,
+          imagesUploaded: r.imagesUploaded,
+        };
+        return { ...g, publishStatus: r.success ? "success" : "error", publishResult };
+      }));
+
+      const successes = body.results.filter(r => r.success).length;
+      const failures = body.results.filter(r => !r.success).length;
+      toast({
+        title: "اكتمل الرفع",
+        description: `نجح ${successes} منتج${failures > 0 ? ` · فشل ${failures} منتج` : ""}`,
+      });
+    } catch (err) {
+      toast({ title: "فشل الرفع", description: (err as Error).message, variant: "destructive" });
+      setGroups(prev => prev.map(g =>
+        toPublish.find(p => p.id === g.id)
+          ? { ...g, publishStatus: "error", publishResult: { success: false, error: (err as Error).message } }
+          : g
+      ));
+    } finally {
+      setPublishing(false);
+    }
   };
 
   const hasCompleted = groups.some(g => g.status === 'done');
@@ -582,6 +619,7 @@ export default function Home() {
             groups={groups}
             onStartPublish={handlePublishAll}
             publishing={publishing}
+            credentialsStatus={credentialsStatus}
           />
         )}
 

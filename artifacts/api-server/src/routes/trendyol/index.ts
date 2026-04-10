@@ -14,6 +14,8 @@ import {
   mapVatRate,
   uploadImageToStorage,
   getPublicBaseUrl,
+  getEnvCredentials,
+  isCredentialsConfigured,
   type TrendyolCredentials,
   type TrendyolAttribute,
 } from "../../lib/trendyolClient";
@@ -570,181 +572,221 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
   }
 });
 
+// ── Trendyol Credentials Status ──────────────────────────────────────────────
+
+/**
+ * GET /api/trendyol/credentials
+ * Returns whether Trendyol API credentials are configured (never returns actual secrets).
+ */
+router.get("/credentials", (_req, res) => {
+  const configured = isCredentialsConfigured();
+  res.json({
+    configured,
+    supplierId: configured ? process.env.TRENDYOL_SUPPLIER_ID : null,
+  });
+});
+
 // ── Trendyol Direct Publish ──────────────────────────────────────────────────
 
 /**
- * POST /api/trendyol/publish-product
- * Body: multipart/form-data
- *   - product: JSON string of product fields
- *   - credentials: JSON string { supplierId, apiKey, apiSecret, integrationRef }
- *   - images: File[] (up to 8)
+ * Publish one product item, shared by the publish-products route.
  */
-router.post("/publish-product", upload.array("images", 8), async (req, res) => {
-  try {
-    // Parse credentials
-    let creds: TrendyolCredentials;
-    try {
-      const raw = typeof req.body.credentials === "string"
-        ? req.body.credentials
-        : JSON.stringify(req.body.credentials ?? {});
-      creds = JSON.parse(raw);
-    } catch {
-      res.status(400).json({ error: "Invalid credentials JSON" });
-      return;
+async function publishOneProduct(
+  product: Record<string, string | null>,
+  imageBuffers: { buffer: Buffer; mimetype: string }[],
+  creds: TrendyolCredentials,
+  log: { warn: (o: object, m: string) => void }
+) {
+  // ── Step 1: Upload images to object storage ───────────────────────────────
+  const imageUrls: string[] = [];
+
+  if (imageBuffers.length > 0) {
+    for (const { buffer, mimetype } of imageBuffers.slice(0, 8)) {
+      try {
+        const { publicUrl } = await uploadImageToStorage(buffer, mimetype || "image/jpeg");
+        imageUrls.push(publicUrl);
+      } catch (err) {
+        log.warn({ err }, "Failed to upload image to storage, skipping");
+      }
     }
+  }
 
-    if (!creds.supplierId || !creds.apiKey || !creds.apiSecret || !creds.integrationRef) {
-      res.status(400).json({ error: "Missing credentials fields" });
-      return;
-    }
-
-    // Parse product data
-    let product: Record<string, string | null>;
-    try {
-      const raw = typeof req.body.product === "string"
-        ? req.body.product
-        : JSON.stringify(req.body.product ?? {});
-      product = JSON.parse(raw);
-    } catch {
-      res.status(400).json({ error: "Invalid product JSON" });
-      return;
-    }
-
-    const files = req.files as Express.Multer.File[] | undefined;
-
-    // ── Step 1: Upload images to object storage ───────────────────────────────
-    const imageUrls: string[] = [];
-
-    // Use product image URLs if provided (already have http URLs)
+  // Fall back to existing HTTP URLs already in product data
+  if (imageUrls.length === 0) {
     const imageFields = ["image1","image2","image3","image4","image5","image6","image7","image8"];
-    const existingUrls = imageFields
-      .map(f => product[f])
-      .filter((u): u is string => !!u && u.startsWith("http"));
+    for (const f of imageFields) {
+      const u = product[f];
+      if (u && u.startsWith("http")) imageUrls.push(u);
+    }
+  }
 
-    if (files && files.length > 0) {
-      for (const file of files.slice(0, 8)) {
-        try {
-          const { publicUrl } = await uploadImageToStorage(file.buffer, file.mimetype || "image/jpeg");
-          imageUrls.push(publicUrl);
-        } catch (err) {
-          req.log.warn({ err }, "Failed to upload image to storage, skipping");
-        }
+  if (imageUrls.length === 0) {
+    return { success: false, error: "No images available for this product" };
+  }
+
+  // ── Step 2: Look up brand ID ──────────────────────────────────────────────
+  let brandId = 0;
+  if (product.brandName) {
+    brandId = (await lookupBrandId(product.brandName, creds)) ?? 0;
+  }
+
+  // ── Step 3: Fetch category attributes and fill with AI ───────────────────
+  const categoryId = product.categoryId ? parseInt(product.categoryId, 10) : 0;
+  let attributes: TrendyolAttribute[] = [];
+
+  if (categoryId > 0) {
+    const attrDefs = await fetchCategoryAttributes(categoryId, creds);
+    const requiredAttrs = attrDefs.filter(a => a.required);
+
+    if (requiredAttrs.length > 0) {
+      const attrContext = requiredAttrs.map(a => ({
+        id: a.attribute.id,
+        name: a.attribute.name,
+        values: a.attributeValues.slice(0, 20).map(v => ({ id: v.id, name: v.name })),
+        allowCustom: a.allowCustom,
+      }));
+
+      const productContext = [
+        product.title, product.categoryName, product.color,
+        product.brandName, product.description,
+      ].filter(Boolean).join(", ");
+
+      try {
+        const attrResponse = await openai.chat.completions.create({
+          model: "gpt-5.2",
+          max_completion_tokens: 512,
+          messages: [{
+            role: "user",
+            content: `Product: "${productContext}"\n\nFill these required Trendyol attributes:\n${JSON.stringify(attrContext)}\n\nRespond ONLY with JSON array:\n[{"attributeId":N,"attributeValueId":N},...]\nUse customAttributeValue only when allowCustom=true and no value fits.`,
+          }],
+        });
+
+        const raw = (attrResponse.choices[0]?.message?.content ?? "[]")
+          .replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
+        const parsed: TrendyolAttribute[] = JSON.parse(raw);
+        if (Array.isArray(parsed)) attributes = parsed;
+      } catch {
+        // proceed without attributes
       }
     }
+  }
 
-    // Fall back to existing URLs if no files uploaded
-    const finalImageUrls = imageUrls.length > 0 ? imageUrls : existingUrls;
+  // ── Step 4: Build & submit payload ───────────────────────────────────────
+  const listPrice = parseFloat(product.originalPrice ?? product.salePrice ?? "0") || 0;
+  const salePrice = parseFloat(product.salePrice ?? product.originalPrice ?? "0") || 0;
+  const quantity = parseInt(product.stock ?? "10", 10) || 10;
 
-    if (finalImageUrls.length === 0) {
-      res.status(400).json({ error: "No images available. Please upload product images." });
+  const payload = {
+    barcode: product.barcode && product.barcode !== "BARCODE_REQUIRED" ? product.barcode : `BR${Date.now()}`,
+    title: (product.title ?? "Product").slice(0, 100),
+    productMainId: product.modelCode ?? product.stockCode ?? `PM${Date.now()}`,
+    brandId,
+    categoryId,
+    quantity,
+    stockCode: product.stockCode ?? `SC${Date.now()}`,
+    dimensionalWeight: 0,
+    description: product.description ?? product.title ?? "",
+    currencyType: "TRY",
+    listPrice: listPrice || salePrice || 1,
+    salePrice: salePrice || listPrice || 1,
+    vatRate: mapVatRate(product.vatRate),
+    cargoCompanyId: 17,
+    images: imageUrls.slice(0, 8).map(url => ({ url })),
+    attributes,
+  };
+
+  const result = await submitProductToTrendyol(payload, creds);
+
+  // Build a deterministic search URL pointing to seller's products page
+  const productListUrl = `https://partner.trendyol.com/product/list`;
+  const batchStatusUrl = result.batchRequestId
+    ? `https://partner.trendyol.com/batch-requests/${result.batchRequestId}`
+    : null;
+
+  return {
+    success: result.success,
+    batchRequestId: result.batchRequestId,
+    productListUrl,
+    batchStatusUrl,
+    error: result.error,
+    details: result.details,
+    imagesUploaded: imageUrls.length,
+  };
+}
+
+/**
+ * POST /api/trendyol/publish-products
+ * Multipart body: products[] (JSON strings) + images_N[] (files for product N)
+ * Credentials are read from server-side env vars (never passed in request).
+ */
+const uploadBatch = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024, files: 64 } });
+
+router.post("/publish-products", uploadBatch.any(), async (req, res) => {
+  try {
+    // ── Read credentials from env vars ────────────────────────────────────────
+    const creds = getEnvCredentials();
+    if (!creds) {
+      res.status(401).json({
+        error: "Trendyol API credentials not configured. Set TRENDYOL_SUPPLIER_ID, TRENDYOL_API_KEY, TRENDYOL_API_SECRET, TRENDYOL_INTEGRATION_REF environment variables.",
+      });
       return;
     }
 
-    // ── Step 2: Look up brand ID ──────────────────────────────────────────────
-    let brandId: number | null = null;
-    if (product.brandName) {
-      brandId = await lookupBrandId(product.brandName, creds);
+    // ── Parse products list ───────────────────────────────────────────────────
+    let products: Array<{ id: string; product: Record<string, string | null> }> = [];
+    try {
+      const raw = typeof req.body.products === "string"
+        ? req.body.products
+        : JSON.stringify(req.body.products ?? "[]");
+      products = JSON.parse(raw);
+    } catch {
+      res.status(400).json({ error: "Invalid products JSON" });
+      return;
     }
-    if (!brandId) {
-      // Default to generic brand or use a fallback
-      brandId = 0; // Will cause Trendyol to return an error; the UI will show the error
+
+    if (!Array.isArray(products) || products.length === 0) {
+      res.status(400).json({ error: "No products to publish" });
+      return;
     }
 
-    // ── Step 3: Get category attributes and fill with AI ─────────────────────
-    const categoryId = product.categoryId ? parseInt(product.categoryId, 10) : 0;
-    let attributes: TrendyolAttribute[] = [];
+    // ── Group uploaded files by product index ────────────────────────────────
+    const allFiles = (req.files as Express.Multer.File[]) ?? [];
+    const filesByProduct: Map<string, { buffer: Buffer; mimetype: string }[]> = new Map();
 
-    if (categoryId > 0) {
-      const attrDefs = await fetchCategoryAttributes(categoryId, creds);
-      const requiredAttrs = attrDefs.filter(a => a.required);
+    for (const file of allFiles) {
+      // field name format: images_<productId>
+      const match = file.fieldname.match(/^images_(.+)$/);
+      const productId = match?.[1] ?? "0";
+      if (!filesByProduct.has(productId)) filesByProduct.set(productId, []);
+      filesByProduct.get(productId)!.push({ buffer: file.buffer, mimetype: file.mimetype });
+    }
 
-      if (requiredAttrs.length > 0) {
-        // Use AI to fill required attributes
-        const attrContext = requiredAttrs.map(a => ({
-          id: a.attribute.id,
-          name: a.attribute.name,
-          values: a.attributeValues.slice(0, 20).map(v => ({ id: v.id, name: v.name })),
-          allowCustom: a.allowCustom,
-        }));
+    // ── Publish each product ─────────────────────────────────────────────────
+    const results: Array<{
+      id: string;
+      success: boolean;
+      batchRequestId?: string;
+      batchStatusUrl?: string | null;
+      productListUrl?: string;
+      error?: string;
+      details?: unknown;
+      imagesUploaded?: number;
+    }> = [];
 
-        const productContext = [
-          product.title, product.description, product.categoryName,
-          product.color, product.brandName, product.manufacturerName,
-          product.countryOfOrigin, product.usageInstructions,
-        ].filter(Boolean).join(", ");
-
-        try {
-          const attrResponse = await openai.chat.completions.create({
-            model: "gpt-5.2",
-            max_completion_tokens: 1024,
-            messages: [
-              {
-                role: "user",
-                content: `Given this product: "${productContext}"
-                
-Fill the required Trendyol category attributes. For each attribute, pick the best matching value from the allowed values list. If allowCustom is true you can use a custom string.
-
-Attributes to fill:
-${JSON.stringify(attrContext, null, 2)}
-
-Respond ONLY with a JSON array:
-[
-  {"attributeId": 123, "attributeValueId": 456},
-  {"attributeId": 789, "customAttributeValue": "custom text"}
-]
-Use attributeValueId when picking from the list, customAttributeValue only when allowCustom is true and no value fits.`,
-              },
-            ],
-          });
-
-          const raw = (attrResponse.choices[0]?.message?.content ?? "[]")
-            .replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
-          const parsed: TrendyolAttribute[] = JSON.parse(raw);
-          if (Array.isArray(parsed)) attributes = parsed;
-        } catch (err) {
-          req.log.warn({ err }, "Failed to fill attributes with AI, using empty");
-        }
+    for (const { id, product } of products) {
+      const images = filesByProduct.get(id) ?? [];
+      try {
+        const result = await publishOneProduct(product, images, creds, req.log);
+        results.push({ id, ...result });
+      } catch (err) {
+        results.push({ id, success: false, error: (err as Error).message ?? "Unknown error" });
       }
     }
 
-    // ── Step 4: Build product payload ────────────────────────────────────────
-    const listPrice = parseFloat(product.originalPrice ?? product.salePrice ?? "0") || 0;
-    const salePrice = parseFloat(product.salePrice ?? product.originalPrice ?? "0") || 0;
-    const quantity = parseInt(product.stock ?? "10", 10) || 10;
-
-    const payload = {
-      barcode: product.barcode && product.barcode !== "BARCODE_REQUIRED" ? product.barcode : `BR${Date.now()}`,
-      title: product.title ?? "Product",
-      productMainId: product.modelCode ?? product.stockCode ?? `PM${Date.now()}`,
-      brandId,
-      categoryId,
-      quantity,
-      stockCode: product.stockCode ?? `SC${Date.now()}`,
-      dimensionalWeight: 0,
-      description: product.description ?? product.title ?? "",
-      currencyType: "TRY",
-      listPrice: listPrice || salePrice || 1,
-      salePrice: salePrice || listPrice || 1,
-      vatRate: mapVatRate(product.vatRate),
-      cargoCompanyId: 17,
-      images: finalImageUrls.slice(0, 8).map(url => ({ url })),
-      attributes,
-    };
-
-    // ── Step 5: Submit to Trendyol ────────────────────────────────────────────
-    const result = await submitProductToTrendyol(payload, creds);
-
-    res.json({
-      success: result.success,
-      batchRequestId: result.batchRequestId,
-      error: result.error,
-      details: result.details,
-      imagesUploaded: finalImageUrls.length,
-      publicBaseUrl: getPublicBaseUrl(),
-    });
+    res.json({ results });
   } catch (err) {
-    req.log.error({ err }, "Error publishing product to Trendyol");
-    res.status(500).json({ error: "Failed to publish product" });
+    req.log.error({ err }, "Error publishing products to Trendyol");
+    res.status(500).json({ error: "Failed to publish products" });
   }
 });
 
