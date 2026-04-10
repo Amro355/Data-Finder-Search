@@ -577,13 +577,31 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
 /**
  * GET /api/trendyol/credentials
  * Returns whether credentials are configured. Never exposes actual secret values.
- * Credentials are read-only from TRENDYOL_* Replit Secrets / environment variables.
- * To update them, modify the secrets via the Replit Secrets panel.
  */
 router.get("/credentials", (_req, res) => {
   const configured = isCredentialsConfigured();
   const creds = configured ? getCredentials() : null;
   res.json({ configured, supplierId: creds?.supplierId ?? null });
+});
+
+/**
+ * POST /api/trendyol/credentials  [owner-only]
+ * Body (JSON): { supplierId, apiKey, apiSecret, integrationRef }
+ * Stores credentials in process.env for the lifetime of the server process.
+ * Replit Secrets (env vars) serve as the durable store across restarts.
+ * Secret values are never returned by any endpoint.
+ */
+router.post("/credentials", express.json(), requireOwner, (req, res) => {
+  const { supplierId, apiKey, apiSecret, integrationRef } = req.body as Partial<TrendyolCredentials>;
+  if (!supplierId || !apiKey || !apiSecret || !integrationRef) {
+    res.status(400).json({ error: "جميع الحقول مطلوبة: supplierId, apiKey, apiSecret, integrationRef" });
+    return;
+  }
+  process.env.TRENDYOL_SUPPLIER_ID = supplierId;
+  process.env.TRENDYOL_API_KEY = apiKey;
+  process.env.TRENDYOL_API_SECRET = apiSecret;
+  process.env.TRENDYOL_INTEGRATION_REF = integrationRef;
+  res.json({ success: true, supplierId });
 });
 
 // ── Trendyol Direct Publish ──────────────────────────────────────────────────
