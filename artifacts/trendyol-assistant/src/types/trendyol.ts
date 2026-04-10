@@ -70,8 +70,10 @@ export type PublishStatus = 'idle' | 'uploading' | 'success' | 'error';
 export interface PublishResult {
   success: boolean;
   batchRequestId?: string;
+  barcode?: string;
+  productSearchUrl?: string | null;
   batchStatusUrl?: string | null;
-  productListUrl?: string;
+  partnerProductsUrl?: string;
   error?: string;
   details?: unknown;
   imagesUploaded?: number;

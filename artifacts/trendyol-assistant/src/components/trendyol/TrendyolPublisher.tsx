@@ -47,9 +47,13 @@ function SettingsDialog({ open, onOpenChange, onSaved }: SettingsDialogProps) {
     setSaving(true);
     setError(null);
     try {
+      const adminToken = (import.meta.env.VITE_CREDENTIALS_SECRET as string | undefined) ?? "";
       const res = await fetch("/api/trendyol/credentials", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(adminToken ? { Authorization: `Bearer ${adminToken}` } : {}),
+        },
         body: JSON.stringify(form),
       });
       if (!res.ok) {
@@ -141,15 +145,30 @@ function PublishStatusRow({ group }: PublishStatusRowProps) {
         {ps === "uploading" && <span className="text-xs text-muted-foreground">جاري الرفع والمعالجة...</span>}
 
         {ps === "success" && (
-          <a
-            href={pr?.batchStatusUrl ?? pr?.productListUrl ?? "https://partner.trendyol.com/product/list"}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs text-green-700 hover:text-green-900 flex items-center gap-1 underline underline-offset-2 shrink-0"
-          >
-            {pr?.batchStatusUrl ? "تتبّع الدُفعة" : "عرض المنتجات"}
-            <ExternalLink className="w-3 h-3" />
-          </a>
+          <div className="flex items-center gap-2 shrink-0">
+            {pr?.batchStatusUrl && (
+              <a
+                href={pr.batchStatusUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-green-700 hover:text-green-900 flex items-center gap-1 underline underline-offset-2"
+              >
+                تتبّع الدُفعة
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+            {pr?.productSearchUrl && (
+              <a
+                href={pr.productSearchUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-blue-700 hover:text-blue-900 flex items-center gap-1 underline underline-offset-2"
+              >
+                البحث بالباركود
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+          </div>
         )}
 
         {ps === "error" && (

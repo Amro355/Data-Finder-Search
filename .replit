@@ -28,3 +28,4 @@ timeoutMs = 20000
 [userenv]
 
 [userenv.shared]
+CREDENTIALS_SECRET = "e580b4c29adcd26cba54cd6b7ec285d9e26a7356f5b5c6ce"

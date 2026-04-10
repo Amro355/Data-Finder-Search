@@ -1,10 +1,10 @@
-import { randomUUID } from "crypto";
+import { randomUUID, createCipheriv, createDecipheriv, pbkdf2Sync, randomBytes } from "crypto";
 import { objectStorageClient, ObjectStorageService } from "./objectStorage";
 
 const TRENDYOL_BASE = "https://api.trendyol.com/sapigw";
 
-// Replit KV Database key used to persist Trendyol credentials across restarts.
-const CREDS_DB_KEY = "trendyol_credentials";
+// Replit KV key where AES-GCM-encrypted credentials are stored.
+const CREDS_DB_KEY = "trendyol_credentials_v2";
 
 export interface TrendyolCredentials {
   supplierId: string;
@@ -13,43 +13,79 @@ export interface TrendyolCredentials {
   integrationRef: string;
 }
 
+// ─── Encryption helpers ───────────────────────────────────────────────────────
+
 /**
- * Read credentials from Replit's persistent KV database (REPLIT_DB_URL).
- * Returns null if the database is unavailable or no credentials are stored.
+ * Derive a stable 32-byte AES key from the immutable Replit repl identifiers.
+ * REPL_ID never changes for the lifetime of the repl, so the derived key is
+ * stable across restarts but unique to this repl.
  */
-async function readCredentialsFromDb(): Promise<TrendyolCredentials | null> {
-  const dbUrl = process.env.REPLIT_DB_URL;
-  if (!dbUrl) return null;
+function getEncryptionKey(): Buffer {
+  const seed = `${process.env.REPL_ID ?? ""}:${process.env.REPL_OWNER_ID ?? ""}`;
+  return pbkdf2Sync(seed, "trendyol-creds-salt-v2", 100_000, 32, "sha256");
+}
+
+/** AES-256-GCM encrypt: returns "<ivHex>:<tagHex>:<ciphertextHex>" */
+function encryptJson(data: unknown): string {
+  const key = getEncryptionKey();
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const plaintext = JSON.stringify(data);
+  const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString("hex")}:${tag.toString("hex")}:${encrypted.toString("hex")}`;
+}
+
+/** AES-256-GCM decrypt; returns null on any decryption failure. */
+function decryptJson<T>(encoded: string): T | null {
   try {
-    const res = await fetch(`${dbUrl}/${encodeURIComponent(CREDS_DB_KEY)}`);
-    if (!res.ok) return null;
-    const raw = await res.text();
-    if (!raw) return null;
-    const parsed = JSON.parse(decodeURIComponent(raw)) as Partial<TrendyolCredentials>;
-    if (parsed.supplierId && parsed.apiKey && parsed.apiSecret && parsed.integrationRef) {
-      return parsed as TrendyolCredentials;
-    }
-    return null;
+    const parts = encoded.split(":");
+    if (parts.length !== 3) return null;
+    const [ivHex, tagHex, encHex] = parts as [string, string, string];
+    const key = getEncryptionKey();
+    const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(ivHex, "hex"));
+    decipher.setAuthTag(Buffer.from(tagHex, "hex"));
+    const decrypted = Buffer.concat([decipher.update(Buffer.from(encHex, "hex")), decipher.final()]);
+    return JSON.parse(decrypted.toString("utf8")) as T;
   } catch {
     return null;
   }
 }
 
+// ─── Replit KV helpers ────────────────────────────────────────────────────────
+
+async function kvGet(key: string): Promise<string | null> {
+  const dbUrl = process.env.REPLIT_DB_URL;
+  if (!dbUrl) return null;
+  try {
+    const res = await fetch(`${dbUrl}/${encodeURIComponent(key)}`);
+    if (!res.ok) return null;
+    const raw = await res.text();
+    return raw ? decodeURIComponent(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function kvSet(key: string, value: string): Promise<void> {
+  const dbUrl = process.env.REPLIT_DB_URL;
+  if (!dbUrl) return;
+  await fetch(dbUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: `${encodeURIComponent(key)}=${encodeURIComponent(value)}`,
+  });
+}
+
+// ─── Credential persistence ───────────────────────────────────────────────────
+
 /**
- * Persist credentials in Replit's KV database so they survive server restarts.
- * Also writes to process.env so publish works immediately in the running process.
- * Priority on load: TRENDYOL_* Replit Secrets (env vars) > KV database.
+ * Persist credentials in Replit's KV database as AES-256-GCM ciphertext.
+ * Also mirrors to process.env for in-process access without roundtrips.
+ * Priority on load: TRENDYOL_* environment variables (Replit Secrets) > encrypted KV.
  */
 export async function saveCredentials(creds: TrendyolCredentials): Promise<void> {
-  const dbUrl = process.env.REPLIT_DB_URL;
-  if (dbUrl) {
-    const body = `${encodeURIComponent(CREDS_DB_KEY)}=${encodeURIComponent(JSON.stringify(creds))}`;
-    await fetch(dbUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body,
-    });
-  }
+  await kvSet(CREDS_DB_KEY, encryptJson(creds));
   process.env.TRENDYOL_SUPPLIER_ID = creds.supplierId;
   process.env.TRENDYOL_API_KEY = creds.apiKey;
   process.env.TRENDYOL_API_SECRET = creds.apiSecret;
@@ -57,23 +93,24 @@ export async function saveCredentials(creds: TrendyolCredentials): Promise<void>
 }
 
 /**
- * Load credentials: env vars (Replit Secrets) > KV database.
- * Async because the KV fallback is a network call.
+ * Load credentials: TRENDYOL_* env vars (Replit Secrets) → encrypted KV → null.
+ * Populates process.env from KV on success to speed up subsequent synchronous reads.
  */
 export async function loadCredentials(): Promise<TrendyolCredentials | null> {
   const { TRENDYOL_SUPPLIER_ID: s, TRENDYOL_API_KEY: k, TRENDYOL_API_SECRET: sec, TRENDYOL_INTEGRATION_REF: r } = process.env;
   if (s && k && sec && r) return { supplierId: s, apiKey: k, apiSecret: sec, integrationRef: r };
-  const dbCreds = await readCredentialsFromDb();
-  if (dbCreds) {
-    process.env.TRENDYOL_SUPPLIER_ID = dbCreds.supplierId;
-    process.env.TRENDYOL_API_KEY = dbCreds.apiKey;
-    process.env.TRENDYOL_API_SECRET = dbCreds.apiSecret;
-    process.env.TRENDYOL_INTEGRATION_REF = dbCreds.integrationRef;
-    return dbCreds;
-  }
-  return null;
+  const raw = await kvGet(CREDS_DB_KEY);
+  if (!raw) return null;
+  const creds = decryptJson<TrendyolCredentials>(raw);
+  if (!creds) return null;
+  process.env.TRENDYOL_SUPPLIER_ID = creds.supplierId;
+  process.env.TRENDYOL_API_KEY = creds.apiKey;
+  process.env.TRENDYOL_API_SECRET = creds.apiSecret;
+  process.env.TRENDYOL_INTEGRATION_REF = creds.integrationRef;
+  return creds;
 }
 
+/** Synchronous read after loadCredentials() has been called at startup. */
 export function getCredentials(): TrendyolCredentials | null {
   const { TRENDYOL_SUPPLIER_ID: s, TRENDYOL_API_KEY: k, TRENDYOL_API_SECRET: sec, TRENDYOL_INTEGRATION_REF: r } = process.env;
   if (s && k && sec && r) return { supplierId: s, apiKey: k, apiSecret: sec, integrationRef: r };

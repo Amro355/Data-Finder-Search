@@ -576,9 +576,32 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
 // ── Trendyol Credentials Management ─────────────────────────────────────────
 
 /**
+ * Middleware: require Authorization: Bearer <CREDENTIALS_SECRET> header.
+ * CREDENTIALS_SECRET is set as a Replit environment variable (not a user-facing value).
+ * This prevents unauthorized parties from overwriting seller credentials.
+ */
+function requireAdminToken(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction,
+): void {
+  const secret = process.env.CREDENTIALS_SECRET;
+  if (!secret) {
+    res.status(503).json({ error: "CREDENTIALS_SECRET not configured on server" });
+    return;
+  }
+  const authHeader = req.headers.authorization ?? "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : null;
+  if (token !== secret) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  next();
+}
+
+/**
  * GET /api/trendyol/credentials
  * Returns whether credentials are configured. Never exposes actual secret values.
- * Reads from TRENDYOL_* environment variables (set via Replit Secrets or at runtime via POST).
  */
 router.get("/credentials", (_req, res) => {
   const configured = isCredentialsConfigured();
@@ -588,11 +611,12 @@ router.get("/credentials", (_req, res) => {
 
 /**
  * POST /api/trendyol/credentials
+ * Requires Authorization: Bearer <CREDENTIALS_SECRET> header.
  * Body (JSON): { supplierId, apiKey, apiSecret, integrationRef }
- * Persists credentials to Replit KV database (survives server restarts) and
- * updates process.env for immediate use.  Actual secret values are never returned.
+ * Persists credentials as AES-256-GCM ciphertext in Replit KV database
+ * (survives server restarts). Secret values are never returned by any endpoint.
  */
-router.post("/credentials", express.json(), async (req, res) => {
+router.post("/credentials", express.json(), requireAdminToken, async (req, res) => {
   const { supplierId, apiKey, apiSecret, integrationRef } = req.body as Partial<TrendyolCredentials>;
   if (!supplierId || !apiKey || !apiSecret || !integrationRef) {
     res.status(400).json({ error: "جميع الحقول مطلوبة: supplierId, apiKey, apiSecret, integrationRef" });
@@ -713,17 +737,23 @@ async function publishOneProduct(
 
   const result = await submitProductToTrendyol(payload, creds);
 
-  // Build a deterministic search URL pointing to seller's products page
-  const productListUrl = `https://partner.trendyol.com/product/list`;
+  // After Trendyol accepts the batch, the product is searchable by barcode once approved.
+  // Provide a direct Trendyol search URL for the submitted barcode so the merchant can
+  // track when the product goes live on the marketplace.
+  const barcode = payload.barcode;
+  const productSearchUrl = `https://www.trendyol.com/sr?q=${encodeURIComponent(barcode)}`;
   const batchStatusUrl = result.batchRequestId
     ? `https://partner.trendyol.com/batch-requests/${result.batchRequestId}`
     : null;
+  const partnerProductsUrl = `https://partner.trendyol.com/product/list`;
 
   return {
     success: result.success,
     batchRequestId: result.batchRequestId,
-    productListUrl,
-    batchStatusUrl,
+    barcode,
+    productSearchUrl,   // Direct link: search for product by barcode once approved
+    batchStatusUrl,     // Track batch processing status in seller panel
+    partnerProductsUrl, // All products in seller panel
     error: result.error,
     details: result.details,
     imagesUploaded: imageUrls.length,
