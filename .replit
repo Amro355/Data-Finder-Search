@@ -28,3 +28,5 @@ timeoutMs = 20000
 [userenv]
 
 [userenv.shared]
+TRENDYOL_SUPPLIER_ID = "1243788"
+TRENDYOL_INTEGRATION_REF = "596ef157-cb6c-47e0-a023-4bca5abdf4bc"
