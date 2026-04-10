@@ -233,16 +233,36 @@ export async function submitProductToTrendyol(
       headers: makeHeaders(creds),
       body: JSON.stringify(body),
     });
-    const data = await res.json() as { batchRequestId?: string; errors?: unknown[] };
+
+    // Read response body safely - Trendyol may return HTML on auth/rate-limit errors
+    const contentType = res.headers.get("content-type") ?? "";
+    const isJson = contentType.includes("application/json") || contentType.includes("text/json");
+
     if (!res.ok) {
-      return { success: false, error: `Trendyol API error ${res.status}`, details: data };
+      if (isJson) {
+        const errData = await res.json().catch(() => null) as { message?: string; errors?: unknown[] } | null;
+        const msg = errData?.message ?? `Trendyol API error ${res.status}`;
+        return { success: false, error: msg, details: errData };
+      }
+      const rawText = await res.text().catch(() => "");
+      if (res.status === 401 || res.status === 403) {
+        return { success: false, error: `خطأ في بيانات الاعتماد (${res.status}): تأكد من API Key وSecret وSupplier ID في إعدادات Trendyol` };
+      }
+      return { success: false, error: `Trendyol API error ${res.status}: ${rawText.slice(0, 200)}` };
     }
+
+    if (!isJson) {
+      const rawText = await res.text().catch(() => "");
+      return { success: false, error: `Unexpected response from Trendyol (not JSON): ${rawText.slice(0, 200)}` };
+    }
+
+    const data = await res.json() as { batchRequestId?: string; errors?: unknown[] };
     if (data.errors && (data.errors as unknown[]).length > 0) {
       return { success: false, error: "Product validation errors", details: data.errors };
     }
     return { success: true, batchRequestId: data.batchRequestId };
   } catch (err) {
-    return { success: false, error: String(err) };
+    return { success: false, error: `Network error reaching Trendyol API: ${String(err)}` };
   }
 }
 
