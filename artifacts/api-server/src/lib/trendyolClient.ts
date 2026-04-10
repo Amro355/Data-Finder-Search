@@ -245,6 +245,10 @@ export async function submitProductToTrendyol(
         return { success: false, error: msg, details: errData };
       }
       const rawText = await res.text().catch(() => "");
+      const isCloudflareBlock = rawText.includes("Cloudflare") || rawText.includes("cf-error");
+      if (isCloudflareBlock) {
+        return { success: false, error: `تم حجب الطلب بواسطة Cloudflare (${res.status}): خادم Trendyol يحجب عناوين IP الخاصة بالخوادم السحابية. الحل: انشر التطبيق على Replit (Deploy) ثم جرب الرفع من النسخة المنشورة.` };
+      }
       if (res.status === 401 || res.status === 403) {
         return { success: false, error: `خطأ في بيانات الاعتماد (${res.status}): تأكد من API Key وSecret وSupplier ID في إعدادات Trendyol` };
       }
