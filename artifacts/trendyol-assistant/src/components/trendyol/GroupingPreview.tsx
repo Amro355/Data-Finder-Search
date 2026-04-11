@@ -234,13 +234,25 @@ export function GroupingPreview({
     setGroups((prev) => {
       const from = prev[fromIdx];
       const to = prev[toIdx];
-      const combined: SmartGroup = {
-        suggestedName: to.suggestedName,
-        imageIndices: [...to.imageIndices, ...from.imageIndices].slice(0, 8),
-      };
-      return prev
-        .map((g, i) => (i === toIdx ? combined : g))
-        .filter((_, i) => i !== fromIdx);
+      const allIndices = [...to.imageIndices, ...from.imageIndices];
+
+      // Split into subgroups of max 8 — never drop images
+      const subGroups: SmartGroup[] = [];
+      for (let s = 0; s < allIndices.length; s += 8) {
+        subGroups.push({
+          suggestedName: subGroups.length === 0
+            ? to.suggestedName
+            : `${to.suggestedName} (${subGroups.length + 1})`,
+          imageIndices: allIndices.slice(s, s + 8),
+        });
+      }
+
+      const withoutFrom = prev.filter((_, i) => i !== fromIdx);
+      return [
+        ...withoutFrom.slice(0, toIdx > fromIdx ? toIdx - 1 : toIdx),
+        ...subGroups,
+        ...withoutFrom.slice(toIdx > fromIdx ? toIdx - 1 : toIdx + 1),
+      ];
     });
   };
 

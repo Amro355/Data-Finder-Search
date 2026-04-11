@@ -2,6 +2,7 @@ import express, { Router, type IRouter } from "express";
 import multer from "multer";
 import * as XLSX from "xlsx";
 import OpenAI from "openai";
+import sharp from "sharp";
 import { createRequire } from "module";
 import { fileURLToPath } from "url";
 import path from "path";
@@ -891,16 +892,33 @@ router.post("/publish-products", requireOwner, uploadBatch.any(), async (req, re
 });
 
 
-/** Call GPT-4o with a batch of images and return grouping result (indices offset by batchOffset) */
+/** Compress a file buffer to a thumbnail (max 512px, JPEG 0.7) for AI ingestion */
+async function compressToThumbnail(file: Express.Multer.File): Promise<string> {
+  try {
+    const compressed = await sharp(file.buffer)
+      .resize({ width: 512, height: 512, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 70 })
+      .toBuffer();
+    return compressed.toString("base64");
+  } catch {
+    // Fallback: use original buffer as-is
+    return file.buffer.toString("base64");
+  }
+}
+
+/** Call GPT-4o vision with a batch of images and return grouping result (indices offset by batchOffset) */
 async function groupImageBatch(
   files: Express.Multer.File[],
   batchOffset: number,
   totalImages: number,
 ): Promise<{ imageIndices: number[]; suggestedName: string }[]> {
-  const imageMessages: OpenAI.Chat.ChatCompletionContentPart[] = files.map((f) => ({
+  // Compress all images server-side to 512px thumbnails before sending to AI
+  const thumbnails = await Promise.all(files.map((f) => compressToThumbnail(f)));
+
+  const imageMessages: OpenAI.Chat.ChatCompletionContentPart[] = thumbnails.map((b64) => ({
     type: "image_url",
     image_url: {
-      url: `data:${f.mimetype};base64,${f.buffer.toString("base64")}`,
+      url: `data:image/jpeg;base64,${b64}`,
       detail: "low" as const,
     },
   }));
@@ -922,8 +940,8 @@ Respond with ONLY a JSON array (no markdown, no explanation):
 [{"imageIndices":[${indices[0]},${indices[1] ?? indices[0]}],"suggestedName":"اسم المنتج"}, ...]`;
 
   const response = await openai.chat.completions.create({
-    model: "gpt-4.1",
-    max_completion_tokens: 2048,
+    model: "gpt-4o",
+    max_tokens: 2048,
     messages: [
       {
         role: "user",
@@ -991,10 +1009,11 @@ async function mergeGroups(
     fileIdx: g.imageIndices[0],
   }));
 
-  const imageMessages: OpenAI.Chat.ChatCompletionContentPart[] = repImages.map(({ fileIdx }) => ({
+  const repThumbnails = await Promise.all(repImages.map(({ fileIdx }) => compressToThumbnail(files[fileIdx])));
+  const imageMessages: OpenAI.Chat.ChatCompletionContentPart[] = repThumbnails.map((b64) => ({
     type: "image_url",
     image_url: {
-      url: `data:${files[fileIdx].mimetype};base64,${files[fileIdx].buffer.toString("base64")}`,
+      url: `data:image/jpeg;base64,${b64}`,
       detail: "low" as const,
     },
   }));
@@ -1013,8 +1032,8 @@ Do NOT include groups that should stay separate.`;
   let mergeInstructions: { merge: number[] }[] = [];
   try {
     const response = await openai.chat.completions.create({
-      model: "gpt-4.1",
-      max_completion_tokens: 512,
+      model: "gpt-4o",
+      max_tokens: 512,
       messages: [
         {
           role: "user",
