@@ -20,8 +20,7 @@ import { ProductGroupCard } from "@/components/trendyol/ProductGroup";
 import { ResultsTable } from "@/components/trendyol/ResultsTable";
 import { useAnalyzeProduct, useBuiltinCategories, fetchGeneratePhotos } from "@/hooks/use-trendyol";
 import { PhotoGeneratorDialog } from "@/components/trendyol/PhotoGenerator";
-import { TrendyolPublisher, type CredentialsStatus } from "@/components/trendyol/TrendyolPublisher";
-import { Category, ProductGroup, TrendyolProduct, PublishResult } from "@/types/trendyol";
+import { Category, ProductGroup, TrendyolProduct } from "@/types/trendyol";
 import JSZip from "jszip";
 import { useToast } from "@/hooks/use-toast";
 
@@ -32,12 +31,6 @@ export default function Home() {
   const [analyzingAll, setAnalyzingAll] = useState(false);
   const [photoDialogOpen, setPhotoDialogOpen] = useState(false);
   const [generatingAllPhotos, setGeneratingAllPhotos] = useState(false);
-  const [publishing, setPublishing] = useState(false);
-  const [preparing, setPreparing] = useState(false);
-  const [preparedPayloads, setPreparedPayloads] = useState<Array<{
-    id: string; title: string; curlCommand: string; payload: object; imageUrls: string[];
-  }> | null>(null);
-  const [credentialsStatus, setCredentialsStatus] = useState<CredentialsStatus | null>(null);
   const { toast } = useToast();
   const analyzeMutation = useAnalyzeProduct();
   const { data: builtinData, isLoading: loadingBuiltin } = useBuiltinCategories();
@@ -47,13 +40,6 @@ export default function Home() {
       setCategories(builtinData.categories);
     }
   }, [builtinData, customCategoryLoaded]);
-
-  useEffect(() => {
-    fetch("/api/trendyol/credentials")
-      .then(r => r.json())
-      .then(data => setCredentialsStatus(data))
-      .catch(() => setCredentialsStatus({ configured: false, supplierId: null }));
-  }, []);
 
   const handleCategoriesParsed = (parsedCategories: Category[]) => {
     setCategories(parsedCategories);
@@ -141,12 +127,10 @@ export default function Home() {
 
     setAnalyzingAll(true);
 
-    // Mark all as analyzing immediately
     setGroups(prev => prev.map(g =>
       pending.find(p => p.id === g.id) ? { ...g, status: 'analyzing', error: undefined } : g
     ));
 
-    // Run analysis sequentially to avoid overloading the API
     let done = 0;
     for (const group of pending) {
       await analyzeOne(group.id);
@@ -298,212 +282,6 @@ export default function Home() {
     a.click();
     URL.revokeObjectURL(url);
     toast({ title: "تم تصدير CSV بنجاح", description: "تم تنزيل ملف CSV بترميز UTF-8." });
-  };
-
-  /** Build and download product payloads with uploaded image URLs (no Trendyol API call). */
-  const handlePrepareManual = async () => {
-    const toPublish = groups.filter(g => g.status === "done" && g.data);
-    if (toPublish.length === 0) return;
-    setPreparing(true);
-    try {
-      const formData = new FormData();
-      const productsPayload = toPublish.map(g => ({ id: g.id, product: g.data ?? {} }));
-      formData.append("products", JSON.stringify(productsPayload));
-      formData.append("dryRun", "true");
-      for (const group of toPublish) {
-        const imgs = group.images.slice(0, 8);
-        for (let i = 0; i < imgs.length; i++) {
-          try {
-            const resized = await resizeImage(imgs[i]);
-            formData.append(`images_${group.id}`, resized, `img_${i}.jpg`);
-          } catch {
-            formData.append(`images_${group.id}`, imgs[i]);
-          }
-        }
-      }
-      const res = await fetch("/api/trendyol/publish-products", { method: "POST", body: formData });
-      let body: { results: Array<{ id: string; title?: string; curlCommand?: string; payload?: object; imageUrls?: string[]; error?: string }> };
-      try {
-        body = await res.json();
-      } catch {
-        const text = await res.text().catch(() => "");
-        toast({ title: "فشل التحضير", description: text.slice(0, 150), variant: "destructive" });
-        return;
-      }
-      const prepared = body.results
-        .filter(r => r.curlCommand)
-        .map(r => {
-          const g = toPublish.find(x => x.id === r.id);
-          return { id: r.id, title: g?.data?.title ?? g?.name ?? r.id, curlCommand: r.curlCommand!, payload: r.payload ?? {}, imageUrls: r.imageUrls ?? [] };
-        });
-      setPreparedPayloads(prepared);
-      // Update groups image data
-      setGroups(prev => prev.map(g => {
-        const r = body.results.find(x => x.id === g.id);
-        if (!r?.imageUrls?.length || !g.data) return g;
-        return { ...g, data: { ...g.data, image1: r.imageUrls[0] ?? g.data.image1, image2: r.imageUrls[1] ?? g.data.image2, image3: r.imageUrls[2] ?? g.data.image3, image4: r.imageUrls[3] ?? g.data.image4 } };
-      }));
-      toast({ title: "تم التحضير", description: `${prepared.length} منتج جاهز للرفع اليدوي` });
-    } catch (err) {
-      toast({ title: "فشل التحضير", description: (err as Error).message, variant: "destructive" });
-    } finally {
-      setPreparing(false);
-    }
-  };
-
-  const handleDownloadPayloads = () => {
-    if (!preparedPayloads) return;
-    const exportData = {
-      note: "استخدم curl أو Postman لرفع كل منتج. استبدل YOUR_API_KEY وYOUR_API_SECRET ببيانات Trendyol API الخاصة بك.",
-      products: preparedPayloads.map(p => ({
-        title: p.title,
-        payload: p.payload,
-        curlCommand: p.curlCommand,
-        imageUrls: p.imageUrls,
-      })),
-    };
-    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `trendyol-payloads-${Date.now()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  /** Resize an image File to max 1920px (longest side) at JPEG 0.85 to reduce upload size. */
-  const resizeImage = (file: File, maxPx = 1920, quality = 0.85): Promise<Blob> =>
-    new Promise((resolve, reject) => {
-      const img = new Image();
-      const url = URL.createObjectURL(file);
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        const { width, height } = img;
-        const scale = Math.min(1, maxPx / Math.max(width, height));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.round(width * scale);
-        canvas.height = Math.round(height * scale);
-        const ctx = canvas.getContext("2d");
-        if (!ctx) { resolve(file); return; }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob(blob => blob ? resolve(blob) : resolve(file), "image/jpeg", quality);
-      };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Image load failed")); };
-      img.src = url;
-    });
-
-  const handlePublishAll = async () => {
-    const toPublish = groups.filter(g => g.status === "done" && g.data);
-    if (toPublish.length === 0) return;
-
-    setPublishing(true);
-    setGroups(prev => prev.map(g =>
-      toPublish.find(p => p.id === g.id)
-        ? { ...g, publishStatus: "uploading", publishResult: undefined }
-        : g
-    ));
-
-    try {
-      const formData = new FormData();
-
-      // Append all products as a JSON array
-      const productsPayload = toPublish.map(g => ({ id: g.id, product: g.data ?? {} }));
-      formData.append("products", JSON.stringify(productsPayload));
-
-      // Resize images before sending to keep request size manageable
-      for (const group of toPublish) {
-        const imgs = group.images.slice(0, 8);
-        for (let i = 0; i < imgs.length; i++) {
-          try {
-            const resized = await resizeImage(imgs[i]);
-            formData.append(`images_${group.id}`, resized, `img_${i}.jpg`);
-          } catch {
-            formData.append(`images_${group.id}`, imgs[i]);
-          }
-        }
-      }
-
-      const res = await fetch("/api/trendyol/publish-products", {
-        method: "POST",
-        body: formData,
-      });
-
-      // Safely parse response - show raw text if not JSON
-      let body: { results: Array<{ id: string; success: boolean; batchRequestId?: string; barcode?: string; batchStatusUrl?: string | null; productSearchUrl?: string | null; partnerProductsUrl?: string; warning?: string; error?: string; details?: unknown; imagesUploaded?: number; imageUrls?: string[] }> };
-      try {
-        body = await res.json();
-      } catch {
-        const text = await res.text().catch(() => "");
-        const preview = text.slice(0, 200);
-        const msg = res.ok ? `استجابة غير متوقعة من الخادم: ${preview}` : `خطأ ${res.status}: ${preview}`;
-        toast({ title: "فشل الرفع", description: msg, variant: "destructive" });
-        setGroups(prev => prev.map(g =>
-          toPublish.find(p => p.id === g.id)
-            ? { ...g, publishStatus: "error", publishResult: { success: false, error: msg } }
-            : g
-        ));
-        return;
-      }
-
-      if (!res.ok) {
-        const errMsg = (body as { error?: string }).error ?? "خطأ غير معروف";
-        toast({ title: "فشل الرفع", description: errMsg, variant: "destructive" });
-        setGroups(prev => prev.map(g =>
-          toPublish.find(p => p.id === g.id)
-            ? { ...g, publishStatus: "error", publishResult: { success: false, error: errMsg } }
-            : g
-        ));
-        return;
-      }
-
-      setGroups(prev => prev.map(g => {
-        const r = body.results.find(x => x.id === g.id);
-        if (!r) return g;
-        const publishResult: PublishResult = {
-          success: r.success,
-          batchRequestId: r.batchRequestId,
-          barcode: r.barcode,
-          batchStatusUrl: r.batchStatusUrl ?? null,
-          productSearchUrl: r.productSearchUrl ?? null,
-          partnerProductsUrl: r.partnerProductsUrl,
-          warning: r.warning,
-          error: r.error,
-          details: r.details,
-          imagesUploaded: r.imagesUploaded,
-        };
-        // Update product data image URLs so Excel export has real hosted URLs
-        const updatedData = r.success && r.imageUrls && r.imageUrls.length > 0 && g.data
-          ? {
-              ...g.data,
-              image1: r.imageUrls[0] ?? g.data.image1,
-              image2: r.imageUrls[1] ?? g.data.image2,
-              image3: r.imageUrls[2] ?? g.data.image3,
-              image4: r.imageUrls[3] ?? g.data.image4,
-              image5: r.imageUrls[4] ?? g.data.image5,
-              image6: r.imageUrls[5] ?? g.data.image6,
-              image7: r.imageUrls[6] ?? g.data.image7,
-              image8: r.imageUrls[7] ?? g.data.image8,
-            }
-          : g.data;
-        return { ...g, publishStatus: r.success ? "success" : "error", publishResult, data: updatedData };
-      }));
-
-      const successes = body.results.filter(r => r.success).length;
-      const failures = body.results.filter(r => !r.success).length;
-      toast({
-        title: "اكتمل الرفع",
-        description: `نجح ${successes} منتج${failures > 0 ? ` · فشل ${failures} منتج` : ""}`,
-      });
-    } catch (err) {
-      toast({ title: "فشل الرفع", description: (err as Error).message, variant: "destructive" });
-      setGroups(prev => prev.map(g =>
-        toPublish.find(p => p.id === g.id)
-          ? { ...g, publishStatus: "error", publishResult: { success: false, error: (err as Error).message } }
-          : g
-      ));
-    } finally {
-      setPublishing(false);
-    }
   };
 
   const hasCompleted = groups.some(g => g.status === 'done');
@@ -669,7 +447,7 @@ export default function Home() {
           )}
         </section>
 
-        {/* Batch photo results — one row per product */}
+        {/* Batch photo results */}
         {groups.some(g => g.photosStatus === 'generating' || g.photosStatus === 'done' || g.photosStatus === 'error') && (
           <section className="space-y-5">
             <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -726,7 +504,7 @@ export default function Home() {
           </section>
         )}
 
-        {/* Results */}
+        {/* Results table & export */}
         {hasCompleted && (
           <section className="space-y-4">
             <div className="flex items-center gap-3">
@@ -749,24 +527,9 @@ export default function Home() {
           </section>
         )}
 
-        {/* Direct Trendyol Publish */}
-        {hasCompleted && (
-          <TrendyolPublisher
-            groups={groups}
-            onStartPublish={handlePublishAll}
-            publishing={publishing}
-            credentialsStatus={credentialsStatus}
-            onCredentialsUpdated={setCredentialsStatus}
-            onPrepareManual={handlePrepareManual}
-            preparing={preparing}
-            preparedPayloads={preparedPayloads}
-            onDownloadPayloads={handleDownloadPayloads}
-          />
-        )}
-
       </main>
 
-      {/* Global photo generation dialog (all product images combined) */}
+      {/* Global photo generation dialog */}
       <PhotoGeneratorDialog
         open={photoDialogOpen}
         onOpenChange={setPhotoDialogOpen}
