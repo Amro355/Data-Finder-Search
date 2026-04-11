@@ -100,3 +100,14 @@ export interface ProductGroup {
   publishStatus?: PublishStatus;
   publishResult?: PublishResult;
 }
+
+export interface SmartGroup {
+  imageIndices: number[];
+  suggestedName: string;
+}
+
+export interface SmartGroupResponse {
+  groups: SmartGroup[];
+  totalImages: number;
+  truncated?: boolean;
+}

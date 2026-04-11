@@ -28,6 +28,7 @@ const router: IRouter = Router();
 
 const storage = multer.memoryStorage();
 const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024, files: 8 } });
+const bulkUpload = multer({ storage, limits: { fileSize: 20 * 1024 * 1024, files: 200 } });
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -889,4 +890,216 @@ router.post("/publish-products", requireOwner, uploadBatch.any(), async (req, re
   }
 });
 
+
+/** Call GPT-4o with a batch of images and return grouping result (indices offset by batchOffset) */
+async function groupImageBatch(
+  files: Express.Multer.File[],
+  batchOffset: number,
+  totalImages: number,
+): Promise<{ imageIndices: number[]; suggestedName: string }[]> {
+  const imageMessages: OpenAI.Chat.ChatCompletionContentPart[] = files.map((f) => ({
+    type: "image_url",
+    image_url: {
+      url: `data:${f.mimetype};base64,${f.buffer.toString("base64")}`,
+      detail: "low" as const,
+    },
+  }));
+
+  const indices = files.map((_, i) => batchOffset + i);
+
+  const systemPrompt = `You are a product image grouping assistant.
+You will receive ${files.length} product images (indices ${indices[0]} to ${indices[indices.length - 1]} out of ${totalImages} total).
+Your job: identify which images show the SAME physical product (different angles, backgrounds, zoom levels, or packaging details = same product).
+Images of clearly different product types, styles, or colors should be in SEPARATE groups.
+
+Rules:
+- Every image index MUST appear in exactly one group
+- Use Arabic for suggestedName (e.g. "حذاء رياضي أبيض", "حقيبة يد جلدية")
+- Keep groups small if unsure (it's better to have more groups than to mix products)
+- If AI suggests a group with >8 images, split into subgroups of ≤8
+
+Respond with ONLY a JSON array (no markdown, no explanation):
+[{"imageIndices":[${indices[0]},${indices[1] ?? indices[0]}],"suggestedName":"اسم المنتج"}, ...]`;
+
+  const response = await openai.chat.completions.create({
+    model: "gpt-4.1",
+    max_completion_tokens: 2048,
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: systemPrompt },
+          ...imageMessages,
+        ],
+      },
+    ],
+  });
+
+  const raw = response.choices[0]?.message?.content?.trim() ?? "[]";
+  const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "");
+
+  let parsed: { imageIndices: number[]; suggestedName: string }[] = [];
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    // Fallback: each image is its own group
+    return files.map((_, i) => ({
+      imageIndices: [batchOffset + i],
+      suggestedName: `منتج ${batchOffset + i + 1}`,
+    }));
+  }
+
+  // Enforce: every index appears at least once, cap groups at 8
+  const seen = new Set<number>();
+  const result: { imageIndices: number[]; suggestedName: string }[] = [];
+
+  for (const g of parsed) {
+    const valid = (g.imageIndices ?? []).filter(
+      (idx) => Number.isInteger(idx) && idx >= batchOffset && idx < batchOffset + files.length,
+    );
+    if (valid.length === 0) continue;
+
+    // Split groups with >8 images
+    for (let s = 0; s < valid.length; s += 8) {
+      const chunk = valid.slice(s, s + 8);
+      result.push({ imageIndices: chunk, suggestedName: g.suggestedName ?? `منتج ${batchOffset + 1}` });
+      chunk.forEach((idx) => seen.add(idx));
+    }
+  }
+
+  // Add any missed indices as solo groups
+  for (let i = 0; i < files.length; i++) {
+    const idx = batchOffset + i;
+    if (!seen.has(idx)) {
+      result.push({ imageIndices: [idx], suggestedName: `منتج ${idx + 1}` });
+    }
+  }
+
+  return result;
+}
+
+/** Merge groups across batches using one representative per group */
+async function mergeGroups(
+  files: Express.Multer.File[],
+  groups: { imageIndices: number[]; suggestedName: string }[],
+): Promise<{ imageIndices: number[]; suggestedName: string }[]> {
+  if (groups.length <= 1) return groups;
+
+  // Build representative image for each group (first image of each group)
+  const repImages: { groupIdx: number; fileIdx: number }[] = groups.map((g, gi) => ({
+    groupIdx: gi,
+    fileIdx: g.imageIndices[0],
+  }));
+
+  const imageMessages: OpenAI.Chat.ChatCompletionContentPart[] = repImages.map(({ fileIdx }) => ({
+    type: "image_url",
+    image_url: {
+      url: `data:${files[fileIdx].mimetype};base64,${files[fileIdx].buffer.toString("base64")}`,
+      detail: "low" as const,
+    },
+  }));
+
+  const systemPrompt = `You are reviewing ${groups.length} product groups identified from separate image batches.
+Each image shown is a REPRESENTATIVE of a group. Your job: identify if any groups show the SAME product and should be merged.
+
+Group indices (0-based): ${groups.map((_, i) => i).join(", ")}
+Group names: ${groups.map((g, i) => `${i}: ${g.suggestedName}`).join("; ")}
+
+Respond with ONLY a JSON array of merge instructions. Each item lists group indices that should be merged into one:
+[{"merge":[0,3]},{"merge":[1,5,7]}]
+If no merges needed, respond: []
+Do NOT include groups that should stay separate.`;
+
+  let mergeInstructions: { merge: number[] }[] = [];
+  try {
+    const response = await openai.chat.completions.create({
+      model: "gpt-4.1",
+      max_completion_tokens: 512,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: systemPrompt },
+            ...imageMessages,
+          ],
+        },
+      ],
+    });
+    const raw = response.choices[0]?.message?.content?.trim() ?? "[]";
+    const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "");
+    mergeInstructions = JSON.parse(cleaned);
+  } catch {
+    return groups; // If merge fails, keep original groups
+  }
+
+  // Apply merge instructions
+  const mergedInto = new Map<number, number>(); // groupIdx → canonical groupIdx
+  for (const { merge } of mergeInstructions) {
+    if (!Array.isArray(merge) || merge.length < 2) continue;
+    const canonical = merge[0];
+    for (let i = 1; i < merge.length; i++) {
+      mergedInto.set(merge[i], canonical);
+    }
+  }
+
+  const canonicalGroups = new Map<number, { imageIndices: number[]; suggestedName: string }>();
+  for (let gi = 0; gi < groups.length; gi++) {
+    const target = mergedInto.get(gi) ?? gi;
+    if (!canonicalGroups.has(target)) {
+      canonicalGroups.set(target, { imageIndices: [...groups[target].imageIndices], suggestedName: groups[target].suggestedName });
+    }
+    if (target !== gi) {
+      canonicalGroups.get(target)!.imageIndices.push(...groups[gi].imageIndices);
+    }
+  }
+
+  // Split any merged group that exceeds 8 images
+  const result: { imageIndices: number[]; suggestedName: string }[] = [];
+  for (const g of canonicalGroups.values()) {
+    for (let s = 0; s < g.imageIndices.length; s += 8) {
+      result.push({ imageIndices: g.imageIndices.slice(s, s + 8), suggestedName: g.suggestedName });
+    }
+  }
+
+  return result;
+}
+
+// POST /smart-group — bulk upload & AI grouping
+router.post("/smart-group", bulkUpload.array("images", 200), async (req, res) => {
+  try {
+    const files = (req.files as Express.Multer.File[]) ?? [];
+    if (files.length === 0) {
+      res.status(400).json({ error: "لم يتم رفع أي صورة" });
+      return;
+    }
+
+    const capped = files.slice(0, 100);
+    const BATCH_SIZE = 25;
+
+    let groups: { imageIndices: number[]; suggestedName: string }[];
+
+    if (capped.length <= BATCH_SIZE) {
+      // Single pass
+      groups = await groupImageBatch(capped, 0, capped.length);
+    } else {
+      // Multi-batch
+      const batchGroups: { imageIndices: number[]; suggestedName: string }[][] = [];
+      for (let i = 0; i < capped.length; i += BATCH_SIZE) {
+        const batch = capped.slice(i, i + BATCH_SIZE);
+        const bg = await groupImageBatch(batch, i, capped.length);
+        batchGroups.push(bg);
+      }
+      const flat = batchGroups.flat();
+      // Merge pass to detect cross-batch duplicates
+      groups = await mergeGroups(capped, flat);
+    }
+
+    res.json({ groups, totalImages: capped.length, truncated: files.length > 100 });
+  } catch (err) {
+    req.log.error({ err }, "smart-group error");
+    res.status(500).json({ error: (err as Error).message ?? "فشل تجميع الصور" });
+  }
+});
+
 export default router;
+

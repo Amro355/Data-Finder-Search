@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CategoriesResponse, GeneratePhotosResponse, ProductDataResponse } from "@/types/trendyol";
+import { CategoriesResponse, GeneratePhotosResponse, ProductDataResponse, SmartGroupResponse } from "@/types/trendyol";
 
 // We use native fetch for multipart/form-data instead of generated hooks
 // because swagger/orval generated hooks often struggle with File/Blob arrays properly
@@ -88,4 +88,48 @@ export function useGeneratePhotos() {
   return useMutation<GeneratePhotosResponse, Error, File[]>({
     mutationFn: fetchGeneratePhotos,
   });
+}
+
+/** Client-side image compression to max 256px JPEG 0.7 for fast AI grouping */
+export function compressForGrouping(file: File, maxPx = 256, quality = 0.7): Promise<Blob> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const { width, height } = img;
+      const scale = Math.min(1, maxPx / Math.max(width, height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) { resolve(file); return; }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(
+        (blob) => resolve(blob ?? file),
+        "image/jpeg",
+        quality,
+      );
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+    img.src = url;
+  });
+}
+
+export async function fetchSmartGroup(images: File[]): Promise<SmartGroupResponse> {
+  const formData = new FormData();
+  // Compress all images client-side before sending
+  for (let i = 0; i < images.length; i++) {
+    const compressed = await compressForGrouping(images[i]);
+    formData.append("images", compressed, `img_${i}.jpg`);
+  }
+  const res = await fetch("/api/trendyol/smart-group", {
+    method: "POST",
+    body: formData,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => null);
+    throw new Error(err?.error ?? "فشل تجميع الصور");
+  }
+  return res.json();
 }

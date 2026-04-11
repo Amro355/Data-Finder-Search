@@ -12,15 +12,20 @@ import {
   Loader2,
   Camera,
   PackageOpen,
+  ChevronDown,
+  ChevronUp,
+  Layers,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { CategoryUpload } from "@/components/trendyol/CategoryUpload";
 import { ProductGroupCard } from "@/components/trendyol/ProductGroup";
 import { ResultsTable } from "@/components/trendyol/ResultsTable";
-import { useAnalyzeProduct, useBuiltinCategories, fetchGeneratePhotos } from "@/hooks/use-trendyol";
+import { useAnalyzeProduct, useBuiltinCategories, fetchGeneratePhotos, fetchSmartGroup } from "@/hooks/use-trendyol";
 import { PhotoGeneratorDialog } from "@/components/trendyol/PhotoGenerator";
-import { Category, ProductGroup, TrendyolProduct } from "@/types/trendyol";
+import { BulkUploadZone } from "@/components/trendyol/BulkUploadZone";
+import { GroupingPreview } from "@/components/trendyol/GroupingPreview";
+import { Category, ProductGroup, TrendyolProduct, SmartGroup } from "@/types/trendyol";
 import JSZip from "jszip";
 import { useToast } from "@/hooks/use-toast";
 
@@ -31,6 +36,16 @@ export default function Home() {
   const [analyzingAll, setAnalyzingAll] = useState(false);
   const [photoDialogOpen, setPhotoDialogOpen] = useState(false);
   const [generatingAllPhotos, setGeneratingAllPhotos] = useState(false);
+
+  // Bulk upload state
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkFiles, setBulkFiles] = useState<File[]>([]);
+  const [discovering, setDiscovering] = useState(false);
+  const [compressing, setCompressing] = useState(false);
+  const [discoveredGroups, setDiscoveredGroups] = useState<SmartGroup[] | null>(null);
+  const [discoveredTotal, setDiscoveredTotal] = useState(0);
+  const [discoveredTruncated, setDiscoveredTruncated] = useState(false);
+
   const { toast } = useToast();
   const analyzeMutation = useAnalyzeProduct();
   const { data: builtinData, isLoading: loadingBuiltin } = useBuiltinCategories();
@@ -119,6 +134,44 @@ export default function Home() {
         g.id === id ? { ...g, status: 'error', error: (error as Error).message } : g
       ));
     }
+  };
+
+  /** Bulk discovery: compress + send to smart-group API */
+  const handleDiscover = async (files: File[]) => {
+    setBulkFiles(files);
+    setCompressing(true);
+    setDiscoveredGroups(null);
+    try {
+      setCompressing(false);
+      setDiscovering(true);
+      const result = await fetchSmartGroup(files);
+      setDiscoveredGroups(result.groups);
+      setDiscoveredTotal(result.totalImages);
+      setDiscoveredTruncated(result.truncated ?? false);
+    } catch (err) {
+      toast({ title: "فشل الاكتشاف", description: (err as Error).message, variant: "destructive" });
+    } finally {
+      setCompressing(false);
+      setDiscovering(false);
+    }
+  };
+
+  /** Confirm groups: add them to the main products list */
+  const handleConfirmGroups = (confirmedGroups: SmartGroup[]) => {
+    const newProductGroups: ProductGroup[] = confirmedGroups.map((sg) => ({
+      id: uuidv4(),
+      name: sg.suggestedName,
+      images: sg.imageIndices.map((i) => bulkFiles[i]).filter(Boolean),
+      status: "idle" as const,
+    }));
+    setGroups((prev) => [...prev, ...newProductGroups]);
+    setDiscoveredGroups(null);
+    setBulkFiles([]);
+    setBulkOpen(false);
+    toast({
+      title: "تمت الإضافة",
+      description: `تمت إضافة ${newProductGroups.length} مجموعة منتجات. اضغط "تحليل جميع المنتجات" للبدء.`,
+    });
   };
 
   const handleAnalyzeAll = async () => {
@@ -360,6 +413,46 @@ export default function Home() {
               <CategoryUpload onCategoriesParsed={handleCategoriesParsed} />
             </div>
           </details>
+        </section>
+
+        {/* Bulk Upload Section */}
+        <section className="rounded-2xl border-2 border-dashed border-[#FF6000]/30 bg-[#FF6000]/5 overflow-hidden">
+          <button
+            onClick={() => setBulkOpen(!bulkOpen)}
+            className="w-full flex items-center justify-between gap-3 px-5 py-4 hover:bg-[#FF6000]/5 transition-colors"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#FF6000] text-white flex items-center justify-center shrink-0">
+                <Layers className="w-5 h-5" />
+              </div>
+              <div className="text-right">
+                <p className="font-bold text-base">رفع جماعي مع تجميع ذكي</p>
+                <p className="text-xs text-muted-foreground">ارفع حتى 100 صورة والذكاء الاصطناعي يجمع المتشابهة تلقائياً</p>
+              </div>
+            </div>
+            {bulkOpen ? <ChevronUp className="w-5 h-5 text-muted-foreground" /> : <ChevronDown className="w-5 h-5 text-muted-foreground" />}
+          </button>
+
+          {bulkOpen && (
+            <div className="px-5 pb-5 border-t border-[#FF6000]/20 pt-4 space-y-5">
+              {!discoveredGroups ? (
+                <BulkUploadZone
+                  onDiscover={handleDiscover}
+                  discovering={discovering}
+                  compressing={compressing}
+                />
+              ) : (
+                <GroupingPreview
+                  groups={discoveredGroups}
+                  allImages={bulkFiles}
+                  truncated={discoveredTruncated}
+                  totalImages={discoveredTotal}
+                  onConfirm={handleConfirmGroups}
+                  onCancel={() => setDiscoveredGroups(null)}
+                />
+              )}
+            </div>
+          )}
         </section>
 
         {/* Products Grid */}
