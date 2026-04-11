@@ -925,16 +925,26 @@ async function groupImageBatch(
 
   const indices = files.map((_, i) => batchOffset + i);
 
+  // Build filename metadata for the AI (original names are preserved from the upload)
+  const filenameMeta = files
+    .map((f, i) => `${batchOffset + i}: ${f.originalname}`)
+    .join("\n");
+
   const systemPrompt = `You are a product image grouping assistant.
 You will receive ${files.length} product images (indices ${indices[0]} to ${indices[indices.length - 1]} out of ${totalImages} total).
-Your job: identify which images show the SAME physical product (different angles, backgrounds, zoom levels, or packaging details = same product).
-Images of clearly different product types, styles, or colors should be in SEPARATE groups.
+
+File names (use as additional context — filenames often encode the shoot date/time or product code):
+${filenameMeta}
+
+Your job: identify which images show the SAME physical product variant (different angles, backgrounds, zoom levels, or packaging details of the same product = same group).
+IMPORTANT: images that differ in COLOR must be placed in SEPARATE groups even if the shape/model is identical.
+Use the filename (date/time) as a hint: images shot very close together in time are likely the same product session.
 
 Rules:
 - Every image index MUST appear in exactly one group
-- Use Arabic for suggestedName (e.g. "حذاء رياضي أبيض", "حقيبة يد جلدية")
-- Keep groups small if unsure (it's better to have more groups than to mix products)
-- If AI suggests a group with >8 images, split into subgroups of ≤8
+- Use Arabic for suggestedName; include the color if visible (e.g. "حذاء رياضي أبيض", "حقيبة يد جلدية حمراء")
+- Keep groups small if unsure (more groups is safer than mixing products)
+- Maximum 8 images per group
 
 Respond with ONLY a JSON array (no markdown, no explanation):
 [{"imageIndices":[${indices[0]},${indices[1] ?? indices[0]}],"suggestedName":"اسم المنتج"}, ...]`;
@@ -1030,11 +1040,22 @@ async function mergeGroups(
     },
   }));
 
+  // Build filename metadata for representative images
+  const repFilenameMeta = repImages
+    .map(({ groupIdx, fileIdx }) => `Group ${groupIdx} rep file: ${files[fileIdx]?.originalname ?? "unknown"}`)
+    .join("\n");
+
   const systemPrompt = `You are reviewing ${groups.length} product groups identified from separate image batches.
 Each image shown is a REPRESENTATIVE of a group. Your job: identify if any groups show the SAME product and should be merged.
 
 Group indices (0-based): ${groups.map((_, i) => i).join(", ")}
 Group names: ${groups.map((g, i) => `${i}: ${g.suggestedName}`).join("; ")}
+
+Representative file names (use as context — filenames encode shoot date/time or product code):
+${repFilenameMeta}
+
+IMPORTANT: only merge groups that show the SAME product AND the SAME color. Different colors = keep separate.
+Use filenames as a hint: groups whose representative images share a similar date/timestamp were likely the same shoot.
 
 Respond with ONLY a JSON array of merge instructions. Each item lists group indices that should be merged into one:
 [{"merge":[0,3]},{"merge":[1,5,7]}]

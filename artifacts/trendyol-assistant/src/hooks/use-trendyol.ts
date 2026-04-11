@@ -137,7 +137,8 @@ export async function fetchSmartGroup(
   const formData = new FormData();
   const blobs = preCompressed ?? (await compressAllForGrouping(images));
   blobs.forEach((blob, i) => {
-    formData.append("images", blob, `img_${i}.jpg`);
+    // Preserve original filename so the server can pass it to the AI as context
+    formData.append("images", blob, images[i]?.name ?? `img_${i}.jpg`);
   });
   const res = await fetch("/api/trendyol/smart-group", {
     method: "POST",
