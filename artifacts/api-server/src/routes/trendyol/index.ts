@@ -967,29 +967,41 @@ Respond with ONLY a JSON array (no markdown, no explanation):
     }));
   }
 
-  // Enforce: every index appears at least once, cap groups at 8
-  const seen = new Set<number>();
+  // Enforce: each index appears in EXACTLY ONE group (deduplicate + add missing)
+  const assigned = new Set<number>();
   const result: { imageIndices: number[]; suggestedName: string }[] = [];
 
   for (const g of parsed) {
+    // Validate + deduplicate indices: in-range AND not already assigned
     const valid = (g.imageIndices ?? []).filter(
-      (idx) => Number.isInteger(idx) && idx >= batchOffset && idx < batchOffset + files.length,
+      (idx) =>
+        Number.isInteger(idx) &&
+        idx >= batchOffset &&
+        idx < batchOffset + files.length &&
+        !assigned.has(idx),
     );
     if (valid.length === 0) continue;
 
-    // Split groups with >8 images
+    // Split groups with >8 images into subgroups of ≤8
     for (let s = 0; s < valid.length; s += 8) {
       const chunk = valid.slice(s, s + 8);
-      result.push({ imageIndices: chunk, suggestedName: g.suggestedName ?? `منتج ${batchOffset + 1}` });
-      chunk.forEach((idx) => seen.add(idx));
+      result.push({
+        imageIndices: chunk,
+        suggestedName:
+          s === 0
+            ? (g.suggestedName ?? `منتج ${batchOffset + 1}`)
+            : `${g.suggestedName ?? "منتج"} (${s / 8 + 1})`,
+      });
+      chunk.forEach((idx) => assigned.add(idx));
     }
   }
 
-  // Add any missed indices as solo groups
+  // Add any unassigned indices as singleton groups (reconciliation pass)
   for (let i = 0; i < files.length; i++) {
     const idx = batchOffset + i;
-    if (!seen.has(idx)) {
+    if (!assigned.has(idx)) {
       result.push({ imageIndices: [idx], suggestedName: `منتج ${idx + 1}` });
+      assigned.add(idx);
     }
   }
 
@@ -1051,32 +1063,63 @@ Do NOT include groups that should stay separate.`;
     return groups; // If merge fails, keep original groups
   }
 
-  // Apply merge instructions
+  // Apply merge instructions with strict bounds validation
   const mergedInto = new Map<number, number>(); // groupIdx → canonical groupIdx
-  for (const { merge } of mergeInstructions) {
-    if (!Array.isArray(merge) || merge.length < 2) continue;
+  for (const instruction of mergeInstructions) {
+    if (!instruction || !Array.isArray(instruction.merge) || instruction.merge.length < 2) continue;
+    const merge = instruction.merge.filter(
+      (idx) => Number.isInteger(idx) && idx >= 0 && idx < groups.length,
+    );
+    if (merge.length < 2) continue;
     const canonical = merge[0];
     for (let i = 1; i < merge.length; i++) {
-      mergedInto.set(merge[i], canonical);
+      // Prevent circular references: only set if target isn't already pointing elsewhere
+      if (!mergedInto.has(merge[i])) {
+        mergedInto.set(merge[i], canonical);
+      }
     }
   }
 
+  // Build canonical groups: each group's target must be a valid, in-range group
   const canonicalGroups = new Map<number, { imageIndices: number[]; suggestedName: string }>();
   for (let gi = 0; gi < groups.length; gi++) {
-    const target = mergedInto.get(gi) ?? gi;
+    const rawTarget = mergedInto.get(gi);
+    // Validate canonical target: must be in range AND must not itself be merged
+    const target =
+      rawTarget !== undefined &&
+      rawTarget >= 0 &&
+      rawTarget < groups.length &&
+      !mergedInto.has(rawTarget) // canonical must not have its own redirect
+        ? rawTarget
+        : gi;
+
+    const canonicalGroup = groups[target]; // safe: target is validated in-range
+    if (!canonicalGroup) continue; // extra safety guard
+
     if (!canonicalGroups.has(target)) {
-      canonicalGroups.set(target, { imageIndices: [...groups[target].imageIndices], suggestedName: groups[target].suggestedName });
+      canonicalGroups.set(target, {
+        imageIndices: [...canonicalGroup.imageIndices],
+        suggestedName: canonicalGroup.suggestedName,
+      });
     }
-    if (target !== gi) {
+    if (target !== gi && groups[gi]) {
       canonicalGroups.get(target)!.imageIndices.push(...groups[gi].imageIndices);
     }
   }
 
-  // Split any merged group that exceeds 8 images
+  // Deduplicate image indices within each merged group (edge case: same image in two batches)
+  for (const g of canonicalGroups.values()) {
+    g.imageIndices = [...new Set(g.imageIndices)];
+  }
+
+  // Split any merged group that exceeds 8 images; never drop images
   const result: { imageIndices: number[]; suggestedName: string }[] = [];
   for (const g of canonicalGroups.values()) {
     for (let s = 0; s < g.imageIndices.length; s += 8) {
-      result.push({ imageIndices: g.imageIndices.slice(s, s + 8), suggestedName: g.suggestedName });
+      result.push({
+        imageIndices: g.imageIndices.slice(s, s + 8),
+        suggestedName: s === 0 ? g.suggestedName : `${g.suggestedName} (${s / 8 + 1})`,
+      });
     }
   }
 
@@ -1093,7 +1136,7 @@ router.post("/smart-group", bulkUpload.array("images", 200), async (req, res) =>
     }
 
     const capped = files.slice(0, 100);
-    const BATCH_SIZE = 25;
+    const BATCH_SIZE = 20;
 
     let groups: { imageIndices: number[]; suggestedName: string }[];
 
