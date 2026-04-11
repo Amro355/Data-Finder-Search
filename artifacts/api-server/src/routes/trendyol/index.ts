@@ -297,17 +297,30 @@ router.post("/analyze", upload.array("images", 8), async (req, res) => {
       }
     }
 
-    const imageContents = files.map((file) => {
-      const base64 = file.buffer.toString("base64");
-      const mimeType = file.mimetype || "image/jpeg";
-      return {
-        type: "image_url" as const,
-        image_url: {
-          url: `data:${mimeType};base64,${base64}`,
-          detail: "auto" as const,
-        },
-      };
-    });
+    // Compress all images to max 1280px before sending to GPT.
+    // Full-resolution phone photos (4000px+) cause excessive tiling (50+ tokens/image)
+    // at "auto" detail, dramatically slowing down the API call.
+    // At 1280px + "high" detail: ≤ 4 tiles per image = ~765 tokens vs 8500+ uncompressed.
+    const compressedBuffers = await Promise.all(
+      files.map(async (file) => {
+        try {
+          return await sharp(file.buffer)
+            .resize({ width: 1280, height: 1280, fit: "inside", withoutEnlargement: true })
+            .jpeg({ quality: 88 })
+            .toBuffer();
+        } catch {
+          return file.buffer; // fallback to original on error
+        }
+      }),
+    );
+
+    const imageContents = compressedBuffers.map((buf) => ({
+      type: "image_url" as const,
+      image_url: {
+        url: `data:image/jpeg;base64,${buf.toString("base64")}`,
+        detail: "high" as const, // "high" with 1280px = 4 tiles; better than "auto" with 4000px
+      },
+    }));
 
     // ── Stage 1: Quick keyword extraction to drive category pre-filter ──────────
     // Uses gpt-4o-mini for speed (this stage is latency-critical)
@@ -419,8 +432,8 @@ ${countryCodeHints}`;
 - إذا لم تكن الفئة مؤكدة اختر الأقرب واذكرها في reviewNote${categoriesContext}`;
 
     const response = await openai.chat.completions.create({
-      model: "gpt-5.2",
-      max_completion_tokens: 6000,
+      model: "gpt-4o",
+      max_tokens: 4000,
       messages: [
         { role: "system", content: systemPrompt },
         {
