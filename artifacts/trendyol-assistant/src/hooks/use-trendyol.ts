@@ -90,8 +90,8 @@ export function useGeneratePhotos() {
   });
 }
 
-/** Client-side image compression to max 256px JPEG 0.7 for fast AI grouping */
-export function compressForGrouping(file: File, maxPx = 256, quality = 0.7): Promise<Blob> {
+/** Client-side image compression to max 600px JPEG 0.82 for AI grouping quality */
+export function compressForGrouping(file: File, maxPx = 600, quality = 0.82): Promise<Blob> {
   return new Promise((resolve) => {
     const img = new Image();
     const url = URL.createObjectURL(file);

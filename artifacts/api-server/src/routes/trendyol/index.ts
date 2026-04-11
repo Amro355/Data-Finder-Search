@@ -894,12 +894,12 @@ router.post("/publish-products", requireOwner, uploadBatch.any(), async (req, re
 });
 
 
-/** Compress a file buffer to a thumbnail (max 512px, JPEG 0.7) for AI ingestion */
+/** Compress a file buffer to a thumbnail (max 800px, JPEG q82) for AI ingestion */
 async function compressToThumbnail(file: Express.Multer.File): Promise<string> {
   try {
     const compressed = await sharp(file.buffer)
-      .resize({ width: 512, height: 512, fit: "inside", withoutEnlargement: true })
-      .jpeg({ quality: 70 })
+      .resize({ width: 800, height: 800, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 82 })
       .toBuffer();
     return compressed.toString("base64");
   } catch {
@@ -914,14 +914,14 @@ async function groupImageBatch(
   batchOffset: number,
   totalImages: number,
 ): Promise<{ imageIndices: number[]; suggestedName: string }[]> {
-  // Compress all images server-side to 512px thumbnails before sending to AI
+  // Compress all images server-side to 800px thumbnails before sending to AI
   const thumbnails = await Promise.all(files.map((f) => compressToThumbnail(f)));
 
   const imageMessages: OpenAI.Chat.ChatCompletionContentPart[] = thumbnails.map((b64) => ({
     type: "image_url",
     image_url: {
       url: `data:image/jpeg;base64,${b64}`,
-      detail: "low" as const,
+      detail: "auto" as const,
     },
   }));
 
@@ -1038,7 +1038,7 @@ async function mergeGroups(
     type: "image_url",
     image_url: {
       url: `data:image/jpeg;base64,${b64}`,
-      detail: "low" as const,
+      detail: "auto" as const,
     },
   }));
 
