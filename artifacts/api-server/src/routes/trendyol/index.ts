@@ -310,11 +310,12 @@ router.post("/analyze", upload.array("images", 8), async (req, res) => {
     });
 
     // ── Stage 1: Quick keyword extraction to drive category pre-filter ──────────
+    // Uses gpt-4o-mini for speed (this stage is latency-critical)
     let categoryKeywords: string[] = [];
     if (allCategories.length > 0) {
       const kwResponse = await openai.chat.completions.create({
-        model: "gpt-5.2",
-        max_completion_tokens: 256,
+        model: "gpt-4o-mini",
+        max_tokens: 200,
         messages: [
           {
             role: "user",
@@ -323,7 +324,8 @@ router.post("/analyze", upload.array("images", 8), async (req, res) => {
                 type: "text",
                 text: 'انظر إلى هذه الصورة وأعطني قائمة من 10 كلمات مفتاحية عربية تصف نوع المنتج ومادته واستخدامه. أجب بـ JSON فقط: {"keywords": ["كلمة1","كلمة2",...]}',
               },
-              imageContents[0], // Use the first image for keyword extraction
+              // Low detail for keyword extraction — speed over precision
+              { ...imageContents[0], image_url: { ...imageContents[0].image_url, detail: "low" as const } },
             ],
           },
         ],
@@ -418,7 +420,7 @@ ${countryCodeHints}`;
 
     const response = await openai.chat.completions.create({
       model: "gpt-5.2",
-      max_completion_tokens: 8192,
+      max_completion_tokens: 3000,
       messages: [
         { role: "system", content: systemPrompt },
         {

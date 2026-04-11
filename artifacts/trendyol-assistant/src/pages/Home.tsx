@@ -204,10 +204,13 @@ export default function Home() {
       pending.find(p => p.id === g.id) ? { ...g, status: 'analyzing', error: undefined } : g
     ));
 
+    // Analyze up to 5 products simultaneously instead of one-at-a-time
+    const CONCURRENCY = 5;
     let done = 0;
-    for (const group of pending) {
-      await analyzeOne(group.id);
-      done++;
+    for (let i = 0; i < pending.length; i += CONCURRENCY) {
+      const chunk = pending.slice(i, i + CONCURRENCY);
+      await Promise.all(chunk.map(group => analyzeOne(group.id)));
+      done += chunk.length;
     }
 
     setAnalyzingAll(false);
