@@ -420,7 +420,7 @@ ${countryCodeHints}`;
 
     const response = await openai.chat.completions.create({
       model: "gpt-5.2",
-      max_completion_tokens: 3000,
+      max_completion_tokens: 6000,
       messages: [
         { role: "system", content: systemPrompt },
         {
