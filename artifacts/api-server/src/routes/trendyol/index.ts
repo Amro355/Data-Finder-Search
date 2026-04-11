@@ -910,9 +910,12 @@ router.post("/publish-products", requireOwner, uploadBatch.any(), async (req, re
 /** Compress a file buffer to a thumbnail (max 800px, JPEG q82) for AI ingestion */
 async function compressToThumbnail(file: Express.Multer.File): Promise<string> {
   try {
+    // 512px is the sweet spot for GPT-4o "low" detail grouping:
+    // - 85 tokens per image (vs 765 at "high"/auto with 600-800px) = 9x fewer tokens
+    // - Color, shape, and product type are all visible at this size
     const compressed = await sharp(file.buffer)
-      .resize({ width: 800, height: 800, fit: "inside", withoutEnlargement: true })
-      .jpeg({ quality: 82 })
+      .resize({ width: 512, height: 512, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 80 })
       .toBuffer();
     return compressed.toString("base64");
   } catch {
@@ -930,51 +933,52 @@ async function groupImageBatch(
   // Compress all images server-side to 800px thumbnails before sending to AI
   const thumbnails = await Promise.all(files.map((f) => compressToThumbnail(f)));
 
-  const imageMessages: OpenAI.Chat.ChatCompletionContentPart[] = thumbnails.map((b64) => ({
-    type: "image_url",
-    image_url: {
-      url: `data:image/jpeg;base64,${b64}`,
-      detail: "auto" as const,
-    },
-  }));
+  // Interleave text labels with images so GPT knows EXACTLY which index each image has.
+  // This is critical for correct index assignment in the response JSON.
+  const imageMessages: OpenAI.Chat.ChatCompletionContentPart[] = [];
+  for (let i = 0; i < thumbnails.length; i++) {
+    const absoluteIdx = batchOffset + i;
+    const filename = files[i]?.originalname ?? "";
+    imageMessages.push({
+      type: "text",
+      text: `[IMG:${absoluteIdx}]${filename ? ` (${filename})` : ""}`,
+    });
+    imageMessages.push({
+      type: "image_url",
+      image_url: {
+        url: `data:image/jpeg;base64,${thumbnails[i]}`,
+        detail: "low" as const, // 85 tokens/image (vs 765 at high) → 9x faster
+      },
+    });
+  }
 
   const indices = files.map((_, i) => batchOffset + i);
 
-  // Build filename metadata for the AI (original names are preserved from the upload)
-  const filenameMeta = files
-    .map((f, i) => `${batchOffset + i}: ${f.originalname}`)
-    .join("\n");
+  const systemPrompt = `You are a product image grouping assistant for an e-commerce platform.
 
-  const systemPrompt = `You are a product image grouping assistant.
-You will receive ${files.length} product images (indices ${indices[0]} to ${indices[indices.length - 1]} out of ${totalImages} total).
+You will see ${files.length} labeled product images. Each image is preceded by a label [IMG:N] where N is its index.
+Total images in this job: ${totalImages}. This batch covers indices ${indices[0]}–${indices[indices.length - 1]}.
 
-File names (use as additional context — filenames often encode the shoot date/time or product code):
-${filenameMeta}
+TASK: Group images that show the SAME physical product (same model, same color, same design).
+Different angles/backgrounds of the same product → SAME group.
+Same model but different COLOR → SEPARATE groups.
 
-Your job: identify which images show the SAME physical product variant (different angles, backgrounds, zoom levels, or packaging details of the same product = same group).
-IMPORTANT: images that differ in COLOR must be placed in SEPARATE groups even if the shape/model is identical.
-Use the filename (date/time) as a hint: images shot very close together in time are likely the same product session.
+STRICT RULES:
+1. Every index (${indices[0]} to ${indices[indices.length - 1]}) must appear in EXACTLY ONE group.
+2. Maximum 8 indices per group.
+3. When unsure, split into smaller groups (over-splitting is safer than mixing).
+4. Filenames may contain shoot timestamps or product codes — images with similar timestamps are likely the same product session.
+5. suggestedName must be in Arabic and include color (e.g. "حذاء رياضي أبيض", "حقيبة يد جلدية حمراء").
 
-Rules:
-- Every image index MUST appear in exactly one group
-- Use Arabic for suggestedName; include the color if visible (e.g. "حذاء رياضي أبيض", "حقيبة يد جلدية حمراء")
-- Keep groups small if unsure (more groups is safer than mixing products)
-- Maximum 8 images per group
-
-Respond with ONLY a JSON array (no markdown, no explanation):
-[{"imageIndices":[${indices[0]},${indices[1] ?? indices[0]}],"suggestedName":"اسم المنتج"}, ...]`;
+Respond with ONLY valid JSON (no markdown, no explanation):
+[{"imageIndices":[${indices[0]}],"suggestedName":"اسم المنتج"}, ...]`;
 
   const response = await openai.chat.completions.create({
     model: "gpt-4o",
-    max_tokens: 2048,
+    max_tokens: 3000,
     messages: [
-      {
-        role: "user",
-        content: [
-          { type: "text", text: systemPrompt },
-          ...imageMessages,
-        ],
-      },
+      { role: "system", content: systemPrompt },
+      { role: "user", content: imageMessages },
     ],
   });
 
@@ -1172,7 +1176,7 @@ router.post("/smart-group", bulkUpload.array("images", 1000), async (req, res) =
     }
 
     const capped = files.slice(0, 1000);
-    const BATCH_SIZE = 20;
+    const BATCH_SIZE = 30; // Each batch uses 30×85=2550 img tokens with detail:"low" — safe to increase
     const BATCH_CONCURRENCY = 5; // Run up to 5 GPT-4o vision calls simultaneously
 
     let groups: { imageIndices: number[]; suggestedName: string }[];

@@ -90,8 +90,10 @@ export function useGeneratePhotos() {
   });
 }
 
-/** Client-side image compression to max 600px JPEG 0.82 for AI grouping quality */
-export function compressForGrouping(file: File, maxPx = 600, quality = 0.82): Promise<Blob> {
+/** Client-side image compression to max 512px JPEG 0.80 for AI grouping.
+ *  512px aligns with GPT-4o detail:"low" (85 tokens/image, 9x fewer than "high").
+ *  Enough resolution to identify product type, color, and shape. */
+export function compressForGrouping(file: File, maxPx = 512, quality = 0.80): Promise<Blob> {
   return new Promise((resolve) => {
     const img = new Image();
     const url = URL.createObjectURL(file);
