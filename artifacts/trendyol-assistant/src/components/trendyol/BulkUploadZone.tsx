@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from "react";
-import { Upload, ImagePlus, X, Loader2, Sparkles, Pencil } from "lucide-react";
+import { Upload, ImagePlus, X, Loader2, Sparkles, Pencil, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ImageEditorModal } from "./ImageEditorModal";
 
@@ -7,6 +7,7 @@ const MAX_FILES = 1000;
 
 interface BulkUploadZoneProps {
   onDiscover: (files: File[]) => void;
+  onManual: (files: File[]) => void;
   discovering: boolean;
   compressing: boolean;
   elapsedSeconds?: number;
@@ -17,7 +18,7 @@ function formatElapsed(sec: number) {
   return `${Math.floor(sec / 60)}د ${sec % 60}ث`;
 }
 
-export function BulkUploadZone({ onDiscover, discovering, compressing, elapsedSeconds = 0 }: BulkUploadZoneProps) {
+export function BulkUploadZone({ onDiscover, onManual, discovering, compressing, elapsedSeconds = 0 }: BulkUploadZoneProps) {
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
@@ -170,16 +171,29 @@ export function BulkUploadZone({ onDiscover, discovering, compressing, elapsedSe
                   <span>
                     {compressing
                       ? `جاري ضغط الصور... (${formatElapsed(elapsedSeconds)})`
-                      : `جاري تحليل ${files.length} صورة في ${Math.ceil(files.length / 20)} دفعة... (${formatElapsed(elapsedSeconds)})`}
+                      : `جاري تحليل ${files.length} صورة في ${Math.ceil(files.length / 30)} دفعة... (${formatElapsed(elapsedSeconds)})`}
                   </span>
                 </>
               ) : (
                 <>
                   <Sparkles className="w-4 h-4" />
-                  اكتشاف المنتجات تلقائياً ({files.length} صورة)
+                  تجميع ذكي تلقائي ({files.length} صورة)
                 </>
               )}
             </Button>
+
+            {!busy && files.length > 0 && (
+              <Button
+                onClick={() => onManual(files)}
+                variant="outline"
+                size="lg"
+                className="gap-2 rounded-full px-6 h-11 hover:-translate-y-0.5 transition-all border-2"
+              >
+                <SlidersHorizontal className="w-4 h-4" />
+                فرز يدوي سريع
+              </Button>
+            )}
+
             {!busy && (
               <Button
                 variant="ghost"

@@ -25,6 +25,7 @@ import { useAnalyzeProduct, useBuiltinCategories, fetchGeneratePhotos, fetchSmar
 import { PhotoGeneratorDialog } from "@/components/trendyol/PhotoGenerator";
 import { BulkUploadZone } from "@/components/trendyol/BulkUploadZone";
 import { GroupingPreview } from "@/components/trendyol/GroupingPreview";
+import { ManualGroupingView } from "@/components/trendyol/ManualGroupingView";
 import { Category, ProductGroup, TrendyolProduct, SmartGroup } from "@/types/trendyol";
 import JSZip from "jszip";
 import { useToast } from "@/hooks/use-toast";
@@ -47,6 +48,9 @@ export default function Home() {
   const [discoveredGroups, setDiscoveredGroups] = useState<SmartGroup[] | null>(null);
   const [discoveredTotal, setDiscoveredTotal] = useState(0);
   const [discoveredTruncated, setDiscoveredTruncated] = useState(false);
+
+  // Manual grouping mode
+  const [manualFiles, setManualFiles] = useState<File[] | null>(null);
 
   const { toast } = useToast();
   const analyzeMutation = useAnalyzeProduct();
@@ -136,6 +140,13 @@ export default function Home() {
         g.id === id ? { ...g, status: 'error', error: (error as Error).message } : g
       ));
     }
+  };
+
+  /** Manual grouping: skip AI, open the fast manual sorter */
+  const handleManual = (files: File[]) => {
+    setBulkFiles(files);
+    setManualFiles(files);
+    setDiscoveredGroups(null);
   };
 
   /** Bulk discovery: two-phase (compress → API) with elapsed timer */
@@ -458,9 +469,19 @@ export default function Home() {
 
           {bulkOpen && (
             <div className="px-5 pb-5 border-t border-[#FF6000]/20 pt-4 space-y-5">
-              {!discoveredGroups ? (
+              {manualFiles ? (
+                <ManualGroupingView
+                  allImages={manualFiles}
+                  onConfirm={(groups) => {
+                    handleConfirmGroups(groups);
+                    setManualFiles(null);
+                  }}
+                  onCancel={() => setManualFiles(null)}
+                />
+              ) : !discoveredGroups ? (
                 <BulkUploadZone
                   onDiscover={handleDiscover}
+                  onManual={handleManual}
                   discovering={discovering}
                   compressing={compressing}
                   elapsedSeconds={discoverElapsed}
