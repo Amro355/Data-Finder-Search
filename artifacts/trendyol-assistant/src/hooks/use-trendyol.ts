@@ -116,13 +116,29 @@ export function compressForGrouping(file: File, maxPx = 256, quality = 0.7): Pro
   });
 }
 
-export async function fetchSmartGroup(images: File[]): Promise<SmartGroupResponse> {
-  const formData = new FormData();
-  // Compress all images client-side before sending
-  for (let i = 0; i < images.length; i++) {
-    const compressed = await compressForGrouping(images[i]);
-    formData.append("images", compressed, `img_${i}.jpg`);
+/** Compress images in bounded parallel batches to reduce total preprocessing time */
+export async function compressAllForGrouping(
+  images: File[],
+  concurrency = 6,
+): Promise<Blob[]> {
+  const results: Blob[] = new Array(images.length);
+  for (let i = 0; i < images.length; i += concurrency) {
+    const batch = images.slice(i, i + concurrency);
+    const compressed = await Promise.all(batch.map((f) => compressForGrouping(f)));
+    compressed.forEach((blob, j) => { results[i + j] = blob; });
   }
+  return results;
+}
+
+export async function fetchSmartGroup(
+  images: File[],
+  preCompressed?: Blob[],
+): Promise<SmartGroupResponse> {
+  const formData = new FormData();
+  const blobs = preCompressed ?? (await compressAllForGrouping(images));
+  blobs.forEach((blob, i) => {
+    formData.append("images", blob, `img_${i}.jpg`);
+  });
   const res = await fetch("/api/trendyol/smart-group", {
     method: "POST",
     body: formData,

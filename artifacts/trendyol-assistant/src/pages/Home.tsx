@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { CategoryUpload } from "@/components/trendyol/CategoryUpload";
 import { ProductGroupCard } from "@/components/trendyol/ProductGroup";
 import { ResultsTable } from "@/components/trendyol/ResultsTable";
-import { useAnalyzeProduct, useBuiltinCategories, fetchGeneratePhotos, fetchSmartGroup } from "@/hooks/use-trendyol";
+import { useAnalyzeProduct, useBuiltinCategories, fetchGeneratePhotos, fetchSmartGroup, compressAllForGrouping } from "@/hooks/use-trendyol";
 import { PhotoGeneratorDialog } from "@/components/trendyol/PhotoGenerator";
 import { BulkUploadZone } from "@/components/trendyol/BulkUploadZone";
 import { GroupingPreview } from "@/components/trendyol/GroupingPreview";
@@ -136,22 +136,33 @@ export default function Home() {
     }
   };
 
-  /** Bulk discovery: compress + send to smart-group API */
+  /** Bulk discovery: two-phase (compress → API) with proper state transitions */
   const handleDiscover = async (files: File[]) => {
     setBulkFiles(files);
-    setCompressing(true);
     setDiscoveredGroups(null);
+
+    // Phase 1: client-side compression (bounded parallel, 6 concurrent)
+    setCompressing(true);
+    let blobs: Blob[];
     try {
+      blobs = await compressAllForGrouping(files, 6);
+    } catch (err) {
+      toast({ title: "فشل ضغط الصور", description: (err as Error).message, variant: "destructive" });
       setCompressing(false);
-      setDiscovering(true);
-      const result = await fetchSmartGroup(files);
+      return;
+    }
+    setCompressing(false);
+
+    // Phase 2: call AI grouping API with pre-compressed blobs
+    setDiscovering(true);
+    try {
+      const result = await fetchSmartGroup(files, blobs);
       setDiscoveredGroups(result.groups);
       setDiscoveredTotal(result.totalImages);
       setDiscoveredTruncated(result.truncated ?? false);
     } catch (err) {
       toast({ title: "فشل الاكتشاف", description: (err as Error).message, variant: "destructive" });
     } finally {
-      setCompressing(false);
       setDiscovering(false);
     }
   };

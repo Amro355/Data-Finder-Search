@@ -29,7 +29,7 @@ const router: IRouter = Router();
 
 const storage = multer.memoryStorage();
 const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024, files: 8 } });
-const bulkUpload = multer({ storage, limits: { fileSize: 20 * 1024 * 1024, files: 200 } });
+const bulkUpload = multer({ storage, limits: { fileSize: 20 * 1024 * 1024, files: 100 } });
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
