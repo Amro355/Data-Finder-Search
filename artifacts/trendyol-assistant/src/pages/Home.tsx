@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { v4 as uuidv4 } from "uuid";
 import * as XLSX from "xlsx";
 import { motion, AnimatePresence } from "framer-motion";
@@ -42,6 +42,8 @@ export default function Home() {
   const [bulkFiles, setBulkFiles] = useState<File[]>([]);
   const [discovering, setDiscovering] = useState(false);
   const [compressing, setCompressing] = useState(false);
+  const [discoverElapsed, setDiscoverElapsed] = useState(0);
+  const discoverTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [discoveredGroups, setDiscoveredGroups] = useState<SmartGroup[] | null>(null);
   const [discoveredTotal, setDiscoveredTotal] = useState(0);
   const [discoveredTruncated, setDiscoveredTruncated] = useState(false);
@@ -136,19 +138,25 @@ export default function Home() {
     }
   };
 
-  /** Bulk discovery: two-phase (compress → API) with proper state transitions */
+  /** Bulk discovery: two-phase (compress → API) with elapsed timer */
   const handleDiscover = async (files: File[]) => {
     setBulkFiles(files);
     setDiscoveredGroups(null);
+    setDiscoverElapsed(0);
 
-    // Phase 1: client-side compression (bounded parallel, 6 concurrent)
+    // Start elapsed timer
+    if (discoverTimerRef.current) clearInterval(discoverTimerRef.current);
+    discoverTimerRef.current = setInterval(() => setDiscoverElapsed((s) => s + 1), 1000);
+
+    // Phase 1: client-side compression (10 concurrent for speed)
     setCompressing(true);
     let blobs: Blob[];
     try {
-      blobs = await compressAllForGrouping(files, 6);
+      blobs = await compressAllForGrouping(files, 10);
     } catch (err) {
       toast({ title: "فشل ضغط الصور", description: (err as Error).message, variant: "destructive" });
       setCompressing(false);
+      if (discoverTimerRef.current) { clearInterval(discoverTimerRef.current); discoverTimerRef.current = null; }
       return;
     }
     setCompressing(false);
@@ -164,6 +172,7 @@ export default function Home() {
       toast({ title: "فشل الاكتشاف", description: (err as Error).message, variant: "destructive" });
     } finally {
       setDiscovering(false);
+      if (discoverTimerRef.current) { clearInterval(discoverTimerRef.current); discoverTimerRef.current = null; }
     }
   };
 
@@ -451,6 +460,7 @@ export default function Home() {
                   onDiscover={handleDiscover}
                   discovering={discovering}
                   compressing={compressing}
+                  elapsedSeconds={discoverElapsed}
                 />
               ) : (
                 <GroupingPreview

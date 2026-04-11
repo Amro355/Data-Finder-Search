@@ -1158,6 +1158,7 @@ router.post("/smart-group", bulkUpload.array("images", 1000), async (req, res) =
 
     const capped = files.slice(0, 1000);
     const BATCH_SIZE = 20;
+    const BATCH_CONCURRENCY = 5; // Run up to 5 GPT-4o vision calls simultaneously
 
     let groups: { imageIndices: number[]; suggestedName: string }[];
 
@@ -1165,14 +1166,25 @@ router.post("/smart-group", bulkUpload.array("images", 1000), async (req, res) =
       // Single pass
       groups = await groupImageBatch(capped, 0, capped.length);
     } else {
-      // Multi-batch
-      const batchGroups: { imageIndices: number[]; suggestedName: string }[][] = [];
+      // Build batch descriptors
+      const batches: { start: number; slice: Express.Multer.File[] }[] = [];
       for (let i = 0; i < capped.length; i += BATCH_SIZE) {
-        const batch = capped.slice(i, i + BATCH_SIZE);
-        const bg = await groupImageBatch(batch, i, capped.length);
-        batchGroups.push(bg);
+        batches.push({ start: i, slice: capped.slice(i, i + BATCH_SIZE) });
       }
-      const flat = batchGroups.flat();
+
+      // Process in parallel with bounded concurrency (BATCH_CONCURRENCY at a time)
+      const batchResults: { imageIndices: number[]; suggestedName: string }[][] = new Array(batches.length);
+      for (let i = 0; i < batches.length; i += BATCH_CONCURRENCY) {
+        const chunk = batches.slice(i, i + BATCH_CONCURRENCY);
+        const results = await Promise.all(
+          chunk.map(({ start, slice }) => groupImageBatch(slice, start, capped.length)),
+        );
+        results.forEach((r, j) => {
+          batchResults[i + j] = r;
+        });
+      }
+
+      const flat = batchResults.flat();
       // Merge pass to detect cross-batch duplicates
       groups = await mergeGroups(capped, flat);
     }

@@ -9,9 +9,15 @@ interface BulkUploadZoneProps {
   onDiscover: (files: File[]) => void;
   discovering: boolean;
   compressing: boolean;
+  elapsedSeconds?: number;
 }
 
-export function BulkUploadZone({ onDiscover, discovering, compressing }: BulkUploadZoneProps) {
+function formatElapsed(sec: number) {
+  if (sec < 60) return `${sec}ث`;
+  return `${Math.floor(sec / 60)}د ${sec % 60}ث`;
+}
+
+export function BulkUploadZone({ onDiscover, discovering, compressing, elapsedSeconds = 0 }: BulkUploadZoneProps) {
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
@@ -161,7 +167,11 @@ export function BulkUploadZone({ onDiscover, discovering, compressing }: BulkUpl
               {busy ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  {compressing ? "جاري ضغط الصور..." : "جاري اكتشاف المنتجات..."}
+                  <span>
+                    {compressing
+                      ? `جاري ضغط الصور... (${formatElapsed(elapsedSeconds)})`
+                      : `جاري تحليل ${files.length} صورة في ${Math.ceil(files.length / 20)} دفعة... (${formatElapsed(elapsedSeconds)})`}
+                  </span>
                 </>
               ) : (
                 <>
@@ -183,7 +193,29 @@ export function BulkUploadZone({ onDiscover, discovering, compressing }: BulkUpl
             )}
           </div>
 
-          {!busy && (
+          {busy ? (
+            <div className="space-y-1.5">
+              {/* Progress bar (approximate based on elapsed vs estimated) */}
+              {discovering && files.length > 20 && (() => {
+                const totalBatches = Math.ceil(files.length / 20);
+                const estimatedSecs = Math.ceil(totalBatches / 5) * 12; // ~12s per concurrency round
+                const pct = Math.min(95, Math.round((elapsedSeconds / estimatedSecs) * 100));
+                return (
+                  <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+                    <div
+                      className="h-full bg-[#FF6000] rounded-full transition-all duration-1000"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                );
+              })()}
+              <p className="text-xs text-muted-foreground text-center">
+                {compressing
+                  ? `يتم ضغط ${files.length} صورة بالتوازي لتسريع الرفع...`
+                  : `يعمل الذكاء الاصطناعي على ${Math.ceil(files.length / 20)} دفعة · 5 دفعات بالتوازي · يُرجى الانتظار`}
+              </p>
+            </div>
+          ) : (
             <p className="text-xs text-muted-foreground">
               سيقوم الذكاء الاصطناعي بمراجعة الصور وتجميع المتشابهة منها تلقائياً. مرر فوق أي صورة
               لتعديلها أو حذفها.
