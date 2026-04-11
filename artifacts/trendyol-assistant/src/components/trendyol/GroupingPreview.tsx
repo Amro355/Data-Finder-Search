@@ -6,9 +6,8 @@ import {
   Merge,
   Plus,
   X,
-  ChevronDown,
-  ChevronUp,
   AlertTriangle,
+  ArrowRightLeft,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,34 +22,50 @@ interface GroupingPreviewProps {
   onCancel: () => void;
 }
 
-function ImageThumb({ file, selected, onClick }: { file: File; selected?: boolean; onClick?: () => void }) {
+function ImageThumb({
+  file,
+  selected,
+  moveMode,
+  onClick,
+}: {
+  file: File;
+  selected?: boolean;
+  moveMode?: boolean;
+  onClick?: () => void;
+}) {
   const [url] = useState(() => URL.createObjectURL(file));
   return (
     <div
       onClick={onClick}
       className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-all
         ${onClick ? "cursor-pointer" : ""}
-        ${selected ? "border-primary ring-2 ring-primary/30" : "border-transparent"}`}
+        ${selected && moveMode ? "border-blue-500 ring-2 ring-blue-400/40" : ""}
+        ${selected && !moveMode ? "border-primary ring-2 ring-primary/30" : ""}
+        ${!selected ? "border-transparent" : ""}`}
     >
       <img src={url} alt="" className="w-full h-full object-cover" />
       {selected && (
-        <div className="absolute inset-0 bg-primary/20 flex items-center justify-center">
-          <CheckCircle2 className="w-5 h-5 text-primary drop-shadow" />
+        <div className={`absolute inset-0 flex items-center justify-center ${moveMode ? "bg-blue-500/20" : "bg-primary/20"}`}>
+          <CheckCircle2 className={`w-5 h-5 drop-shadow ${moveMode ? "text-blue-500" : "text-primary"}`} />
         </div>
       )}
     </div>
   );
 }
 
+type ActiveMode = "none" | "split" | "merge" | "move";
+
 interface GroupCardProps {
   group: SmartGroup;
   groupIdx: number;
   allImages: File[];
   totalGroups: number;
+  groupNames: string[];
   onRename: (name: string) => void;
   onDelete: () => void;
   onMergeWith: (targetIdx: number) => void;
   onSplitImage: (imageIdx: number) => void;
+  onMoveImages: (imageIndices: number[], toGroupIdx: number) => void;
 }
 
 function GroupCard({
@@ -58,24 +73,25 @@ function GroupCard({
   groupIdx,
   allImages,
   totalGroups,
+  groupNames,
   onRename,
   onDelete,
   onMergeWith,
   onSplitImage,
+  onMoveImages,
 }: GroupCardProps) {
   const [editing, setEditing] = useState(false);
   const [nameVal, setNameVal] = useState(group.suggestedName);
-  const [showMerge, setShowMerge] = useState(false);
-  const [showSplit, setShowSplit] = useState(false);
-  const [selectedForSplit, setSelectedForSplit] = useState<Set<number>>(new Set());
+  const [activeMode, setActiveMode] = useState<ActiveMode>("none");
+  const [selectedImages, setSelectedImages] = useState<Set<number>>(new Set());
 
   const commitRename = () => {
     if (nameVal.trim()) onRename(nameVal.trim());
     setEditing(false);
   };
 
-  const toggleSplitSelect = (imgIdx: number) => {
-    setSelectedForSplit((prev) => {
+  const toggleSelect = (imgIdx: number) => {
+    setSelectedImages((prev) => {
       const next = new Set(prev);
       if (next.has(imgIdx)) next.delete(imgIdx);
       else next.add(imgIdx);
@@ -83,14 +99,39 @@ function GroupCard({
     });
   };
 
-  const commitSplit = () => {
-    selectedForSplit.forEach((imgIdx) => onSplitImage(imgIdx));
-    setSelectedForSplit(new Set());
-    setShowSplit(false);
+  const enterMode = (mode: ActiveMode) => {
+    setActiveMode((prev) => (prev === mode ? "none" : mode));
+    setSelectedImages(new Set());
   };
 
+  const cancelMode = () => {
+    setActiveMode("none");
+    setSelectedImages(new Set());
+  };
+
+  const commitSplit = () => {
+    selectedImages.forEach((imgIdx) => onSplitImage(imgIdx));
+    cancelMode();
+  };
+
+  const commitMove = (toGroupIdx: number) => {
+    if (selectedImages.size === 0) return;
+    onMoveImages([...selectedImages], toGroupIdx);
+    cancelMode();
+  };
+
+  const selectAll = () =>
+    setSelectedImages(new Set(group.imageIndices));
+
+  const otherGroups = Array.from({ length: totalGroups }, (_, i) => i).filter(
+    (i) => i !== groupIdx,
+  );
+
   return (
-    <div className="rounded-2xl border bg-card shadow-sm overflow-hidden">
+    <div className={`rounded-2xl border bg-card shadow-sm overflow-hidden transition-all
+      ${activeMode === "move" ? "ring-2 ring-blue-400/50 border-blue-200" : ""}
+      ${activeMode === "split" ? "ring-2 ring-primary/30" : ""}
+    `}>
       {/* Header */}
       <div className="flex items-center gap-2 p-3 border-b bg-muted/30">
         <span className="w-6 h-6 rounded-full bg-[#FF6000] text-white text-xs font-bold flex items-center justify-center shrink-0">
@@ -123,24 +164,40 @@ function GroupCard({
           >
             <Pencil className="w-3.5 h-3.5" />
           </button>
+
+          {/* Move button */}
+          {totalGroups > 1 && (
+            <button
+              onClick={() => enterMode("move")}
+              className={`p-1 rounded hover:bg-muted transition-colors ${activeMode === "move" ? "text-blue-500 bg-blue-50" : "text-muted-foreground hover:text-foreground"}`}
+              title="نقل صور إلى مجموعة أخرى"
+            >
+              <ArrowRightLeft className="w-3.5 h-3.5" />
+            </button>
+          )}
+
+          {/* Split button */}
           {group.imageIndices.length > 1 && (
             <button
-              onClick={() => { setShowSplit(!showSplit); setShowMerge(false); }}
-              className={`p-1 rounded hover:bg-muted transition-colors ${showSplit ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}
-              title="فصل صور"
+              onClick={() => enterMode("split")}
+              className={`p-1 rounded hover:bg-muted transition-colors ${activeMode === "split" ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-foreground"}`}
+              title="فصل صور كمنتجات منفردة"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           )}
+
+          {/* Merge button */}
           {totalGroups > 1 && (
             <button
-              onClick={() => { setShowMerge(!showMerge); setShowSplit(false); }}
-              className={`p-1 rounded hover:bg-muted transition-colors ${showMerge ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}
+              onClick={() => enterMode("merge")}
+              className={`p-1 rounded hover:bg-muted transition-colors ${activeMode === "merge" ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-foreground"}`}
               title="دمج مع مجموعة"
             >
               <Merge className="w-3.5 h-3.5" />
             </button>
           )}
+
           <button
             onClick={onDelete}
             className="p-1 rounded hover:bg-destructive/10 transition-colors text-muted-foreground hover:text-destructive"
@@ -158,28 +215,78 @@ function GroupCard({
             <ImageThumb
               key={imgIdx}
               file={allImages[imgIdx]}
-              selected={showSplit && selectedForSplit.has(imgIdx)}
-              onClick={showSplit ? () => toggleSplitSelect(imgIdx) : undefined}
+              selected={(activeMode === "split" || activeMode === "move") && selectedImages.has(imgIdx)}
+              moveMode={activeMode === "move"}
+              onClick={(activeMode === "split" || activeMode === "move") ? () => toggleSelect(imgIdx) : undefined}
             />
           ))}
         </div>
       </div>
 
+      {/* Move mode toolbar */}
+      {activeMode === "move" && (
+        <div className="px-3 pb-3 space-y-2 border-t border-blue-100 bg-blue-50/50">
+          <div className="flex items-center justify-between pt-2">
+            <p className="text-xs font-medium text-blue-700">
+              {selectedImages.size === 0
+                ? "اختر الصور المراد نقلها"
+                : `${selectedImages.size} صورة محددة — اختر المجموعة المستهدفة`}
+            </p>
+            <button
+              onClick={selectAll}
+              className="text-xs text-blue-600 hover:underline"
+            >
+              تحديد الكل
+            </button>
+          </div>
+
+          {selectedImages.size > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap gap-1.5">
+                {otherGroups.map((i) => (
+                  <Button
+                    key={i}
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs px-2 border-blue-300 text-blue-700 hover:bg-blue-100"
+                    onClick={() => commitMove(i)}
+                  >
+                    → مجموعة {i + 1}
+                    <span className="text-muted-foreground mr-1 text-[10px]">
+                      ({groupNames[i]?.slice(0, 12)}{(groupNames[i]?.length ?? 0) > 12 ? "…" : ""})
+                    </span>
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 text-xs text-muted-foreground"
+            onClick={cancelMode}
+          >
+            إلغاء
+          </Button>
+        </div>
+      )}
+
       {/* Split mode toolbar */}
-      {showSplit && (
-        <div className="px-3 pb-3 space-y-1.5">
-          <p className="text-xs text-muted-foreground">اختر الصور التي تريد فصلها كمنتجات منفردة</p>
+      {activeMode === "split" && (
+        <div className="px-3 pb-3 space-y-1.5 border-t bg-muted/20">
+          <p className="text-xs text-muted-foreground pt-2">اختر الصور التي تريد فصلها كمنتجات منفردة</p>
           <div className="flex gap-2">
             <Button
               size="sm"
               onClick={commitSplit}
-              disabled={selectedForSplit.size === 0}
+              disabled={selectedImages.size === 0}
               className="gap-1 h-7 text-xs"
             >
               <Plus className="w-3 h-3" />
-              فصل {selectedForSplit.size > 0 ? `(${selectedForSplit.size})` : ""}
+              فصل {selectedImages.size > 0 ? `(${selectedImages.size})` : ""}
             </Button>
-            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setShowSplit(false); setSelectedForSplit(new Set()); }}>
+            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={cancelMode}>
               إلغاء
             </Button>
           </div>
@@ -187,24 +294,22 @@ function GroupCard({
       )}
 
       {/* Merge mode toolbar */}
-      {showMerge && (
-        <div className="px-3 pb-3 space-y-1.5">
-          <p className="text-xs text-muted-foreground">اختر المجموعة التي تريد الدمج معها</p>
+      {activeMode === "merge" && (
+        <div className="px-3 pb-3 space-y-1.5 border-t bg-muted/20">
+          <p className="text-xs text-muted-foreground pt-2">اختر المجموعة التي تريد الدمج معها</p>
           <div className="flex flex-wrap gap-1.5">
-            {Array.from({ length: totalGroups }, (_, i) => i)
-              .filter((i) => i !== groupIdx)
-              .map((i) => (
-                <Button
-                  key={i}
-                  size="sm"
-                  variant="outline"
-                  className="h-7 text-xs px-2"
-                  onClick={() => { onMergeWith(i); setShowMerge(false); }}
-                >
-                  مجموعة {i + 1}
-                </Button>
-              ))}
-            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setShowMerge(false)}>
+            {otherGroups.map((i) => (
+              <Button
+                key={i}
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs px-2"
+                onClick={() => { onMergeWith(i); cancelMode(); }}
+              >
+                مجموعة {i + 1}
+              </Button>
+            ))}
+            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={cancelMode}>
               إلغاء
             </Button>
           </div>
@@ -239,7 +344,6 @@ export function GroupingPreview({
 
       const allIndices = [...to.imageIndices, ...from.imageIndices];
 
-      // Split into subgroups of max 8 — never drop images
       const subGroups: SmartGroup[] = [];
       for (let s = 0; s < allIndices.length; s += 8) {
         subGroups.push({
@@ -251,12 +355,11 @@ export function GroupingPreview({
         });
       }
 
-      // Build result: iterate once, replace toIdx with subgroups, skip fromIdx
       const result: SmartGroup[] = [];
       for (let i = 0; i < prev.length; i++) {
-        if (i === fromIdx) continue;          // remove the source group
+        if (i === fromIdx) continue;
         if (i === toIdx) {
-          result.push(...subGroups);           // replace target with merged subgroups
+          result.push(...subGroups);
         } else {
           result.push(prev[i]);
         }
@@ -283,6 +386,42 @@ export function GroupingPreview({
     });
   };
 
+  /** Move selected images from one group to another */
+  const moveImages = (fromGroupIdx: number, imageIndices: number[], toGroupIdx: number) => {
+    setGroups((prev) => {
+      if (fromGroupIdx === toGroupIdx || imageIndices.length === 0) return prev;
+      const moveSet = new Set(imageIndices);
+
+      const updated = prev.map((g, i) => {
+        if (i === fromGroupIdx) {
+          return { ...g, imageIndices: g.imageIndices.filter((idx) => !moveSet.has(idx)) };
+        }
+        if (i === toGroupIdx) {
+          return { ...g, imageIndices: [...g.imageIndices, ...imageIndices] };
+        }
+        return g;
+      });
+
+      // Remove empty groups after move
+      const nonEmpty = updated.filter((g) => g.imageIndices.length > 0);
+
+      // Split any group that exceeds 8 images
+      const final: SmartGroup[] = [];
+      for (const g of nonEmpty) {
+        for (let s = 0; s < g.imageIndices.length; s += 8) {
+          final.push({
+            suggestedName:
+              s === 0 ? g.suggestedName : `${g.suggestedName} (${s / 8 + 1})`,
+            imageIndices: g.imageIndices.slice(s, s + 8),
+          });
+        }
+      }
+      return final;
+    });
+  };
+
+  const groupNames = groups.map((g) => g.suggestedName);
+
   return (
     <div className="space-y-5">
       {/* Summary */}
@@ -303,6 +442,22 @@ export function GroupingPreview({
         )}
       </div>
 
+      {/* Legend */}
+      <div className="flex flex-wrap gap-3 text-xs text-muted-foreground bg-muted/30 rounded-xl px-4 py-2.5">
+        <span className="flex items-center gap-1.5">
+          <ArrowRightLeft className="w-3.5 h-3.5 text-blue-500" />
+          نقل صور بين المجموعات
+        </span>
+        <span className="flex items-center gap-1.5">
+          <X className="w-3.5 h-3.5 text-primary" />
+          فصل صور كمنتجات منفردة
+        </span>
+        <span className="flex items-center gap-1.5">
+          <Merge className="w-3.5 h-3.5 text-foreground" />
+          دمج مجموعتين
+        </span>
+      </div>
+
       {/* Groups grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {groups.map((group, idx) => (
@@ -312,10 +467,12 @@ export function GroupingPreview({
             groupIdx={idx}
             allImages={allImages}
             totalGroups={groups.length}
+            groupNames={groupNames}
             onRename={(name) => renameGroup(idx, name)}
             onDelete={() => deleteGroup(idx)}
             onMergeWith={(targetIdx) => mergeGroups(idx, targetIdx)}
             onSplitImage={(imgIdx) => splitImage(idx, imgIdx)}
+            onMoveImages={(imgIndices, toIdx) => moveImages(idx, imgIndices, toIdx)}
           />
         ))}
       </div>
