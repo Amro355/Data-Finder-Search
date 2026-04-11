@@ -298,7 +298,7 @@ export function GroupingPreview({
         {truncated && (
           <div className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-full">
             <AlertTriangle className="w-3.5 h-3.5" />
-            تم معالجة أول 100 صورة فقط
+            تم معالجة أول 1000 صورة فقط
           </div>
         )}
       </div>

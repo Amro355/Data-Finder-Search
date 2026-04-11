@@ -29,7 +29,7 @@ const router: IRouter = Router();
 
 const storage = multer.memoryStorage();
 const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024, files: 8 } });
-const bulkUpload = multer({ storage, limits: { fileSize: 20 * 1024 * 1024, files: 100 } });
+const bulkUpload = multer({ storage, limits: { fileSize: 20 * 1024 * 1024, files: 1000 } });
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -1127,7 +1127,7 @@ Do NOT include groups that should stay separate.`;
 }
 
 // POST /smart-group — bulk upload & AI grouping
-router.post("/smart-group", bulkUpload.array("images", 200), async (req, res) => {
+router.post("/smart-group", bulkUpload.array("images", 1000), async (req, res) => {
   try {
     const files = (req.files as Express.Multer.File[]) ?? [];
     if (files.length === 0) {
@@ -1135,7 +1135,7 @@ router.post("/smart-group", bulkUpload.array("images", 200), async (req, res) =>
       return;
     }
 
-    const capped = files.slice(0, 100);
+    const capped = files.slice(0, 1000);
     const BATCH_SIZE = 20;
 
     let groups: { imageIndices: number[]; suggestedName: string }[];
@@ -1156,7 +1156,7 @@ router.post("/smart-group", bulkUpload.array("images", 200), async (req, res) =>
       groups = await mergeGroups(capped, flat);
     }
 
-    res.json({ groups, totalImages: capped.length, truncated: files.length > 100 });
+    res.json({ groups, totalImages: capped.length, truncated: files.length > 1000 });
   } catch (err) {
     req.log.error({ err }, "smart-group error");
     res.status(500).json({ error: (err as Error).message ?? "فشل تجميع الصور" });

@@ -1,6 +1,9 @@
 import React, { useCallback, useRef, useState } from "react";
-import { Upload, ImagePlus, X, Loader2, Sparkles } from "lucide-react";
+import { Upload, ImagePlus, X, Loader2, Sparkles, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ImageEditorModal } from "./ImageEditorModal";
+
+const MAX_FILES = 1000;
 
 interface BulkUploadZoneProps {
   onDiscover: (files: File[]) => void;
@@ -11,6 +14,7 @@ interface BulkUploadZoneProps {
 export function BulkUploadZone({ onDiscover, discovering, compressing }: BulkUploadZoneProps) {
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
+  const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const addFiles = (incoming: FileList | File[]) => {
@@ -18,7 +22,7 @@ export function BulkUploadZone({ onDiscover, discovering, compressing }: BulkUpl
     setFiles((prev) => {
       const existing = new Set(prev.map((f) => f.name + f.size));
       const fresh = imgs.filter((f) => !existing.has(f.name + f.size));
-      return [...prev, ...fresh].slice(0, 100);
+      return [...prev, ...fresh].slice(0, MAX_FILES);
     });
   };
 
@@ -28,13 +32,26 @@ export function BulkUploadZone({ onDiscover, discovering, compressing }: BulkUpl
     if (e.dataTransfer.files) addFiles(e.dataTransfer.files);
   }, []);
 
-  const handleDragOver = (e: React.DragEvent) => { e.preventDefault(); setDragging(true); };
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragging(true);
+  };
   const handleDragLeave = () => setDragging(false);
 
   const removeFile = (idx: number) =>
     setFiles((prev) => prev.filter((_, i) => i !== idx));
 
   const clearAll = () => setFiles([]);
+
+  const handleEditorSave = (editedFile: File) => {
+    if (editingIdx === null) return;
+    setFiles((prev) => {
+      const next = [...prev];
+      next[editingIdx] = editedFile;
+      return next;
+    });
+    setEditingIdx(null);
+  };
 
   const busy = discovering || compressing;
 
@@ -67,7 +84,9 @@ export function BulkUploadZone({ onDiscover, discovering, compressing }: BulkUpl
               </div>
               <div className="text-center">
                 <p className="font-semibold text-base">اسحب وأفلت الصور هنا</p>
-                <p className="text-sm text-muted-foreground mt-1">أو انقر للاختيار · حتى 100 صورة</p>
+                <p className="text-sm text-muted-foreground mt-1">
+                  أو انقر للاختيار · حتى {MAX_FILES.toLocaleString("ar")} صورة
+                </p>
               </div>
             </>
           ) : (
@@ -75,8 +94,10 @@ export function BulkUploadZone({ onDiscover, discovering, compressing }: BulkUpl
               <div className="flex items-center gap-2 text-primary">
                 <Upload className="w-5 h-5" />
                 <span className="font-bold text-lg">{files.length} صورة محددة</span>
-                {files.length === 100 && (
-                  <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">الحد الأقصى</span>
+                {files.length === MAX_FILES && (
+                  <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">
+                    الحد الأقصى
+                  </span>
                 )}
               </div>
               <p className="text-xs text-muted-foreground">انقر لإضافة المزيد</p>
@@ -88,7 +109,7 @@ export function BulkUploadZone({ onDiscover, discovering, compressing }: BulkUpl
       {/* Thumbnails grid */}
       {files.length > 0 && (
         <div className="space-y-3">
-          <div className="grid grid-cols-6 sm:grid-cols-8 md:grid-cols-10 lg:grid-cols-12 gap-1.5 max-h-44 overflow-y-auto p-1">
+          <div className="grid grid-cols-6 sm:grid-cols-8 md:grid-cols-10 lg:grid-cols-12 gap-1.5 max-h-52 overflow-y-auto p-1">
             {files.map((f, i) => {
               const url = URL.createObjectURL(f);
               return (
@@ -100,12 +121,29 @@ export function BulkUploadZone({ onDiscover, discovering, compressing }: BulkUpl
                     onLoad={() => URL.revokeObjectURL(url)}
                   />
                   {!busy && (
-                    <button
-                      onClick={(e) => { e.stopPropagation(); removeFile(i); }}
-                      className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-destructive text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                      <X className="w-2.5 h-2.5" />
-                    </button>
+                    <>
+                      {/* Remove button */}
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeFile(i);
+                        }}
+                        className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-destructive text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10"
+                      >
+                        <X className="w-2.5 h-2.5" />
+                      </button>
+                      {/* Edit button */}
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingIdx(i);
+                        }}
+                        className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#FF6000] text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10 shadow"
+                        title="تعديل الصورة"
+                      >
+                        <Pencil className="w-2.5 h-2.5" />
+                      </button>
+                    </>
                   )}
                 </div>
               );
@@ -133,7 +171,12 @@ export function BulkUploadZone({ onDiscover, discovering, compressing }: BulkUpl
               )}
             </Button>
             {!busy && (
-              <Button variant="ghost" size="sm" onClick={clearAll} className="text-muted-foreground gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={clearAll}
+                className="text-muted-foreground gap-1"
+              >
                 <X className="w-3.5 h-3.5" />
                 مسح الكل
               </Button>
@@ -142,11 +185,19 @@ export function BulkUploadZone({ onDiscover, discovering, compressing }: BulkUpl
 
           {!busy && (
             <p className="text-xs text-muted-foreground">
-              سيقوم الذكاء الاصطناعي بمراجعة الصور وتجميع المتشابهة منها تلقائياً.
+              سيقوم الذكاء الاصطناعي بمراجعة الصور وتجميع المتشابهة منها تلقائياً. مرر فوق أي صورة
+              لتعديلها أو حذفها.
             </p>
           )}
         </div>
       )}
+
+      {/* Image editor modal */}
+      <ImageEditorModal
+        file={editingIdx !== null ? files[editingIdx] : null}
+        onClose={() => setEditingIdx(null)}
+        onSave={handleEditorSave}
+      />
     </div>
   );
 }

@@ -438,7 +438,7 @@ export default function Home() {
               </div>
               <div className="text-right">
                 <p className="font-bold text-base">رفع جماعي مع تجميع ذكي</p>
-                <p className="text-xs text-muted-foreground">ارفع حتى 100 صورة والذكاء الاصطناعي يجمع المتشابهة تلقائياً</p>
+                <p className="text-xs text-muted-foreground">ارفع حتى 1000 صورة والذكاء الاصطناعي يجمع المتشابهة تلقائياً</p>
               </div>
             </div>
             {bulkOpen ? <ChevronUp className="w-5 h-5 text-muted-foreground" /> : <ChevronDown className="w-5 h-5 text-muted-foreground" />}
