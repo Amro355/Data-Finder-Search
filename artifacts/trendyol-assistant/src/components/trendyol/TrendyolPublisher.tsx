@@ -15,6 +15,7 @@ import {
   Terminal,
   Copy,
   AlertTriangle,
+  X,
 } from "lucide-react";
 import {
   Dialog,
@@ -275,6 +276,7 @@ export function TrendyolPublisher({
 }: TrendyolPublisherProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [manualDialogOpen, setManualDialogOpen] = useState(false);
+  const [credentialsBannerDismissed, setCredentialsBannerDismissed] = useState(false);
 
   const completedGroups = groups.filter(g => g.status === "done" && g.data);
   const publishingGroups = groups.filter(g => g.publishStatus);
@@ -332,22 +334,19 @@ export function TrendyolPublisher({
       </div>
 
       {/* Credentials status */}
-      {credentialsStatus === null && (
-        <div className="flex items-center gap-2 p-3 rounded-xl bg-muted/50 border text-sm text-muted-foreground">
-          <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-          <span>جاري التحقق من إعدادات الاتصال...</span>
-        </div>
-      )}
-
-      {credentialsStatus && !credentialsStatus.configured && (
-        <div className="flex items-start gap-3 p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-800">
-          <KeyRound className="w-5 h-5 shrink-0 mt-0.5" />
-          <div>
-            <p className="font-semibold mb-1">بيانات الاتصال غير مُعدَّة</p>
-            <p className="text-xs text-amber-700">
-              انقر على "إعدادات API" لإدخال بيانات Trendyol Seller API مرة واحدة.
-            </p>
-          </div>
+      {credentialsStatus && !credentialsStatus.configured && !credentialsBannerDismissed && (
+        <div className="flex items-start gap-3 p-3 rounded-xl bg-muted/40 border border-dashed text-sm text-muted-foreground">
+          <KeyRound className="w-4 h-4 shrink-0 mt-0.5" />
+          <span className="flex-1">
+            أدخل بيانات Trendyol Seller API لتفعيل الرفع المباشر — اختياري
+          </span>
+          <button
+            onClick={() => setCredentialsBannerDismissed(true)}
+            className="shrink-0 hover:text-foreground transition-colors"
+            aria-label="إغلاق"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 

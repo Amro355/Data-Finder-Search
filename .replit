@@ -51,8 +51,8 @@ outputType = "webview"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "PORT=23572 BASE_PATH=/ pnpm --filter @workspace/trendyol-assistant run dev"
-waitForPort = 23572
+args = "PORT=5173 BASE_PATH=/ pnpm --filter @workspace/trendyol-assistant run dev"
+waitForPort = 5173
 
 [agent]
 stack = "PNPM_WORKSPACE"
