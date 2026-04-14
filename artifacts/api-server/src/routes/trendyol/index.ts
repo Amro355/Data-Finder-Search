@@ -578,13 +578,12 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
         Array.isArray(parsed) &&
         parsed.length === 8 &&
         parsed.every(
-          (c): c is { key: string; label: string; prompt: string } => {
+          (c): c is { label: string; prompt: string } => {
             if (typeof c !== "object" || c === null) return false;
             const item = c as Record<string, unknown>;
             return (
               typeof item.prompt === "string" && (item.prompt as string).trim().length > 0 &&
-              typeof item.label === "string" && (item.label as string).trim().length > 0 &&
-              typeof item.key   === "string"
+              typeof item.label === "string" && (item.label as string).trim().length > 0
             );
           }
         )
