@@ -1,0 +1,115 @@
+Template 1: White Background Main Image (Platform Compliant)
+White background main images are the most basic requirement for e-commerce platforms. Taobao, Amazon, and Pinduoduo all require main images to have a pure white background.
+
+Ultra-realistic studio photograph of [YOUR PRODUCT] on a pure white seamless background,
+centered composition, product fills 85-90% of frame,
+shot with 85mm prime lens, f/8 sharpness, ISO 100,
+softbox high-key lighting with gentle contact shadow under product,
+natural accurate colors, no props, no text, no logos, no watermark,
+square 1:1 composition, commercial product photography
+Replaceable Parameters:
+
+[YOUR PRODUCT]: Replace with your product description, e.g., a matte black wireless Bluetooth speaker or a red leather crossbody bag with gold hardware
+square 1:1 composition: Adjust the aspect ratio based on platform requirements. Amazon main images recommend 1:1, while detail pages can use 3:4.
+Template 2: 45-Degree Angle Display Image
+The 45-degree angle is the best for showcasing a product's three-dimensionality and design details, suitable as the 2nd or 3rd image in a set.
+
+Professional product photograph of [YOUR PRODUCT],
+three-quarter view at 45-degree angle from slightly above,
+on a seamless light gray gradient background (#f0f0f0 to #ffffff),
+studio softbox lighting from upper left with subtle fill light from right,
+f/5.6 aperture for slight depth of field,
+sharp focus on product front, gentle bokeh on rear edge,
+natural material textures preserved, no artificial smoothing,
+commercial e-commerce photography style
+Template 3: Lifestyle Scene Image
+Lifestyle images convey the product's usage atmosphere, helping buyers imagine the experience of owning it.
+
+Lifestyle product photography of [YOUR PRODUCT] in a [SCENE SETTING],
+natural window light from the left side creating soft warm shadows,
+product placed on [SURFACE DESCRIPTION],
+surrounded by [2-3 COMPLEMENTARY PROPS],
+shallow depth of field f/2.8 with product in sharp focus,
+warm color temperature 5500K, cozy and inviting atmosphere,
+editorial style composition with rule of thirds placement,
+high resolution commercial photography
+Replaceable Parameters:
+
+[SCENE SETTING]: modern minimalist living room / bright kitchen countertop / cozy home office desk
+[SURFACE DESCRIPTION]: smooth white marble countertop / rustic wooden table / clean linen tablecloth
+[2-3 COMPLEMENTARY PROPS]: a small potted plant and a ceramic cup / scattered coffee beans and a notebook
+Template 4: Product Detail Close-up Image
+Detail images showcase material, craftsmanship, and quality, which are key to increasing the average order value.
+
+Extreme close-up macro product photography of [PRODUCT DETAIL AREA],
+shot with 100mm macro lens at f/4,
+focused on [SPECIFIC TEXTURE/DETAIL],
+single directional studio light from upper right creating texture-revealing shadows,
+preserve natural grain and material texture, no plastic sheen,
+dark background gradient from #1a1a2e to #16213e for contrast,
+showing fine craftsmanship details, stitching, and material quality,
+ultra-sharp commercial photography, 8K detail level
+Replaceable Parameters:
+
+[PRODUCT DETAIL AREA]: the leather strap connection point of the bag / the speaker's aluminum mesh grille
+[SPECIFIC TEXTURE/DETAIL]: woven leather texture and metal buckle / brushed aluminum finish and precise ventilation holes
+Template 5: Size Reference Comparison Image
+Size reference images help buyers intuitively understand product dimensions, reducing returns due to mismatched size expectations.
+
+Product size reference photograph of [YOUR PRODUCT]
+placed next to [COMMON REFERENCE OBJECT] for scale comparison,
+both items on a clean white surface,
+top-down flat lay composition shot directly from above,
+even studio lighting with minimal shadows,
+f/11 for maximum depth of field ensuring both items in sharp focus,
+neutral color temperature, accurate color reproduction,
+clean informational style, commercial product photography
+Common Reference Object Choices:
+
+Product Size	Recommended Reference	English Description
+Small (earbuds, watch)	Coin or credit card	a standard credit card
+Medium (speaker, cup)	Phone or hand	an iPhone 15 Pro
+Large (backpack, appliance)	Magazine or laptop	a 13-inch laptop
+Template 6: Multi-Color Variant Display Image
+Multi-color display images are used to show multiple color options within one listing. They require identical angles and lighting.
+
+Product color variant display of [YOUR PRODUCT] in [COLOR],
+identical three-quarter view at 30-degree angle,
+on pure white background,
+consistent softbox lighting setup: key light upper left,
+fill light right side, rim light from behind,
+f/8 sharpness, same exact camera position and framing,
+accurate color reproduction matching real product color,
+uniform white balance D65, commercial product photography
+Key Tip: When generating multiple colors, keep all parameters except [COLOR] unchanged. For example, generate in matte black / in pearl white / in navy blue / in rose gold sequentially to get a set of color swatch images with perfectly consistent angles.
+
+Template 7: Product Usage Demonstration Image
+Usage demonstration images show the product in use, suitable for functional and wearable products.
+
+Product in-use demonstration photograph of [USAGE SCENARIO],
+natural lifestyle setting with [ENVIRONMENT DETAILS],
+product clearly visible and in focus as the main subject,
+candid natural pose, not overly staged,
+warm natural lighting simulating golden hour,
+f/3.5 aperture creating natural background separation,
+authentic and relatable atmosphere,
+editorial commercial photography style,
+high resolution output
+Replaceable Parameters:
+
+[USAGE SCENARIO]: a person wearing the wireless earbuds while jogging in a park / hands holding the portable charger while sitting at a cafe
+[ENVIRONMENT DETAILS]: outdoor morning light, tree-lined path / modern cafe interior with warm ambient lighting
+Template 8: Combo Set Image / Full Family Photo
+Full family photos are used to show the complete contents of a set product or accessory combination.
+
+Product flatlay photograph showing complete set contents of [PRODUCT SET],
+all items arranged in organized grid layout on [BACKGROUND SURFACE],
+top-down overhead perspective shot directly from above,
+each item clearly separated with equal spacing,
+even diffused studio lighting with no harsh shadows,
+f/11 maximum sharpness across all items,
+clean minimal style, accurate colors,
+items labeled with subtle positioning,
+commercial catalog photography style
+Layout Suggestion: Place the main product enlarged in the center, arrange accessories around it in order of size, and maintain even spacing (Nano Banana will automatically optimize the composition based on the description).
+
