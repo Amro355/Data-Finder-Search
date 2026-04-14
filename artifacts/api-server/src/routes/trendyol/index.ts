@@ -465,40 +465,23 @@ ${countryCodeHints}`;
 
 // ── AI Photo Generation ──────────────────────────────────────────────────────
 
-// ── Shared quality rules appended to every generated prompt ──────────────────
-const QUALITY_SUFFIX = `Professional e-commerce studio photography of the product, maintaining exact original shape, size, color, and Arabic text detail. Pure flat white background, soft balanced professional photographic lighting, shallow depth of field with realistic soft shadows, tack-sharp focus on the product, intricate high detail textures, clean commercial look suitable for Trendyol. 8k resolution, photorealistic, highly detailed fur/material, Hasselblad studio shot, volumetric lighting, exquisite detail. 1080 x 1935 pixels, 9:16 vertical aspect ratio. Show only one photo in one frame.`;
-
-// ── Stage 1 master prompt: Gemini analyzes product and writes 5 custom prompts ─
-const CONCEPT_MASTER_PROMPT = `Analyze the attached product image and generate 5 different professional image prompts at once for e-commerce use on Trendyol. Each prompt must describe a different visual concept, but all prompts must keep the product's shape, size, color, material, branding, proportions, printed details, and Arabic text exactly the same as the reference image. Do not change the product design in any way.
-
-Make each prompt a different concept inspired by international retail styles:
-1. Closed product only, centered, minimal Amazon-style main image.
-2. Open product with removable part shown elegantly, premium Sephora-style presentation.
-3. Outer box with product, open or closed depending on the product type, clean Korean beauty retail style.
-4. Close-up detail shot focusing on printing, applicator, cap, texture, or design detail, Apple-style precision.
-5. Product with one realistic swatch or texture stroke if relevant to the category, luxury beauty campaign style.
-
-Important rules:
-- Keep the product exactly the same.
-- Do not change or translate Arabic text.
-- Do not add hands, people, or unrelated props.
-- Do not redesign the packaging.
-- Keep the composition clean and commercially usable.
-- Use the same vertical composition style as the reference image.
-- Every prompt MUST end with this exact quality block: "${QUALITY_SUFFIX}"
-
-Respond ONLY with a valid JSON array of exactly 5 objects. No markdown, no explanation. Format:
-[
-  {"label": "Arabic short label (2-4 words)", "prompt": "Full English concept description for this shot. ${QUALITY_SUFFIX}"},
-  ...
-]`;
-
-const FALLBACK_CONCEPTS = [
-  { key: "closed",    label: "المنتج مغلق",       prompt: `Inspired by Amazon main product images: Keep the product's shape, size, color, material, branding, printed details, and Arabic text exactly the same. Product closed only, centered, minimal front-facing composition. ${QUALITY_SUFFIX}` },
-  { key: "open",      label: "المنتج مفتوح",      prompt: `Inspired by Sephora premium product presentation: Keep the product exactly the same. Product open, removable part shown elegantly beside it. ${QUALITY_SUFFIX}` },
-  { key: "outer-box", label: "العلبة الخارجية",   prompt: `Inspired by Korean beauty retail: Keep the product exactly the same. Outer box together with the product, arranged neatly. ${QUALITY_SUFFIX}` },
-  { key: "detail",    label: "لقطة التفاصيل",     prompt: `Inspired by Apple-style detail photography: Keep the product exactly the same. Extreme close-up focusing on one key product detail — label printing, cap, applicator, or surface texture. ${QUALITY_SUFFIX}` },
-  { key: "swatch",    label: "السواتش أو الملمس", prompt: `Inspired by luxury beauty campaigns: Keep the product exactly the same. Product with one realistic swatch or texture stroke if category-appropriate, otherwise elegant premium composition. ${QUALITY_SUFFIX}` },
+// ── Fixed photo generation concepts ──────────────────────────────────────────
+const FIXED_CONCEPTS = [
+  {
+    key: "studio-clean",
+    label: "ستوديو نظيف",
+    prompt: `Keep the product shape, size, color, material, and details exactly the same. Create a professional e-commerce studio photo with a pure white background, soft balanced lighting, realistic shadows, sharp focus, high detail, and clean commercial look suitable for Trendyol. Do not change the product design. Do not change any Arabic text, logo, label, packaging text, or printed details on the product. Keep the exact original shade of the blush and match the product color precisely from the reference image. Show only one photo in one frame.`,
+  },
+  {
+    key: "premium-luxury",
+    label: "فاخر احترافي",
+    prompt: `Create a premium studio product photo, keeping the exact original product shape, packaging, branding, label text, cap design, proportions, and color identity unchanged. Show the product standing upright next to its retail box on a clean pure white background, with soft high-end studio lighting, minimal shadows, luxury beauty-brand aesthetic, sharp focus, realistic material texture, elegant composition, commercial ecommerce style, centered layout, front-facing angle. Include a neat color swatch of the product formula in the foreground that matches the actual product shade. Make the image look refined, feminine, modern, and premium, with accurate packaging details, crisp typography, and realistic reflections. Do not redesign, do not replace the logo, do not change the label text, do not alter the container shape, do not add extra props, do not change the product color. Ultra realistic, high resolution, catalog photography, luxury cosmetic campaign style.`,
+  },
+  {
+    key: "catalog-detail",
+    label: "كتالوج تفصيلي",
+    prompt: `Use the attached reference image and keep the exact product identity unchanged. Preserve the product shape, size, proportions, color, material, texture, branding, logo placement, label details, packaging design, and all visible details exactly as in the original reference. Create a professional premium studio product photo on a pure white seamless background with soft balanced lighting, realistic soft shadows, sharp focus, clean reflections, and a high-end commercial e-commerce look. Show the product in a clean elegant catalog-style composition. If the product includes packaging, parts, accessories, or multiple physical elements, arrange them naturally and professionally without changing the product. If it is a single standalone item, present it in a minimal luxury way with accurate proportions and realistic materials.`,
+  },
 ];
 
 router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
@@ -517,33 +500,8 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       },
     }));
 
-    // ── Stage 1: Gemini text model analyzes product → writes 5 custom prompts ──
-    let concepts: Array<{ key: string; label: string; prompt: string }> = [];
-    try {
-      const conceptRes = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
-        contents: [
-          {
-            role: "user",
-            parts: [...imageParts, { text: CONCEPT_MASTER_PROMPT }],
-          },
-        ],
-      });
-      const raw = conceptRes.candidates?.[0]?.content?.parts
-        ?.find((p: any) => p.text)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ?.text as string | undefined ?? "[]";
-      const clean = raw.replace(/```json|```/g, "").trim();
-      const parsed: Array<{ label: string; prompt: string }> = JSON.parse(clean);
-      concepts = parsed.slice(0, 5).map((c, i) => ({
-        key: FALLBACK_CONCEPTS[i]?.key ?? `model-${i + 1}`,
-        label: c.label,
-        prompt: c.prompt,
-      }));
-    } catch {
-      concepts = FALLBACK_CONCEPTS;
-    }
-    if (concepts.length < 5) concepts = FALLBACK_CONCEPTS;
+    // ── Use fixed concepts directly ───────────────────────────────────────────
+    const concepts = FIXED_CONCEPTS;
 
     // ── Stage 2: Gemini image model generates one image per concept ────────────
     const results = await Promise.allSettled(
