@@ -13,11 +13,14 @@ import { GeneratedPhoto } from "@/types/trendyol";
 import { cn } from "@/lib/utils";
 
 const CONCEPT_COLORS: Record<string, string> = {
-  "closed":    "bg-yellow-100 text-yellow-800 border-yellow-200",
-  "open":      "bg-blue-100   text-blue-800   border-blue-200",
-  "outer-box": "bg-purple-100 text-purple-800 border-purple-200",
-  "detail":    "bg-orange-100 text-orange-800 border-orange-200",
-  "swatch":    "bg-pink-100   text-pink-800   border-pink-200",
+  "white-bg":     "bg-gray-100    text-gray-800    border-gray-200",
+  "angle-45":     "bg-blue-100    text-blue-800    border-blue-200",
+  "lifestyle":    "bg-green-100   text-green-800   border-green-200",
+  "macro-detail": "bg-orange-100  text-orange-800  border-orange-200",
+  "size-ref":     "bg-yellow-100  text-yellow-800  border-yellow-200",
+  "color-hero":   "bg-pink-100    text-pink-800    border-pink-200",
+  "usage-demo":   "bg-purple-100  text-purple-800  border-purple-200",
+  "combo-set":    "bg-teal-100    text-teal-800    border-teal-200",
 };
 
 function downloadImage(dataUrl: string, label: string) {
@@ -127,11 +130,14 @@ function LoadingCard({ label, conceptKey }: LoadingCardProps) {
 }
 
 const CONCEPTS = [
-  { key: "closed",    label: "المنتج مغلق" },
-  { key: "open",      label: "المنتج مفتوح" },
-  { key: "outer-box", label: "العلبة الخارجية" },
-  { key: "detail",    label: "لقطة التفاصيل" },
-  { key: "swatch",    label: "السواتش أو الملمس" },
+  { key: "white-bg",     label: "خلفية بيضاء" },
+  { key: "angle-45",     label: "زاوية 45°" },
+  { key: "lifestyle",    label: "مشهد حياتي" },
+  { key: "macro-detail", label: "تفاصيل ماكرو" },
+  { key: "size-ref",     label: "مقارنة الحجم" },
+  { key: "color-hero",   label: "عرض اللون" },
+  { key: "usage-demo",   label: "طريقة الاستخدام" },
+  { key: "combo-set",    label: "المجموعة الكاملة" },
 ];
 
 interface PhotoGeneratorProps {
@@ -206,7 +212,7 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-3xl w-full" dir="rtl">
+      <DialogContent className="max-w-4xl w-full" dir="rtl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
             <Wand2 className="w-5 h-5 text-primary" />
@@ -221,7 +227,7 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
           {/* Info / action row */}
           {!hasResult && !isLoading && (
             <div className="rounded-xl bg-muted/50 border p-4 text-sm text-muted-foreground leading-relaxed space-y-2">
-              <p>سيقوم الذكاء الاصطناعي بتحليل صورة منتجك وتوليد <strong className="text-foreground">5 صور Amazon استوديو احترافية</strong> بخلفية بيضاء من زوايا مختلفة — جاهزة للنشر على Trendyol.</p>
+              <p>سيقوم الذكاء الاصطناعي بتحليل صورة منتجك وتوليد <strong className="text-foreground">8 صور احترافية</strong> بأساليب تصوير تجاري عالمية — مستوحاة من أمازون وتاوباو، جاهزة للنشر على Trendyol.</p>
               <div className="flex flex-wrap gap-2 pt-1">
                 {CONCEPTS.map(c => (
                   <Badge key={c.key} variant="outline" className={cn("text-xs border", CONCEPT_COLORS[c.key])}>
@@ -229,7 +235,7 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
                   </Badge>
                 ))}
               </div>
-              <p className="text-xs text-amber-600 mt-1">قد يستغرق التوليد 60-90 ثانية. جودة الصور تعتمد على وضوح صورة المنتج الأصلية.</p>
+              <p className="text-xs text-amber-600 mt-1">قد يستغرق التوليد 90-120 ثانية. جودة الصور تعتمد على وضوح صورة المنتج الأصلية.</p>
             </div>
           )}
 
@@ -240,7 +246,7 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
                 <Loader2 className="w-4 h-4 animate-spin" />
                 جاري تحليل المنتج وتوليد الصور... قد يستغرق هذا دقيقة.
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {CONCEPTS.map(c => (
                   <LoadingCard key={c.key} label={c.label} conceptKey={c.key} />
                 ))}
@@ -265,7 +271,7 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-sm text-green-600 font-medium">
                   <CheckCircle2 className="w-4 h-4" />
-                  تم توليد {successCount} من 5 صور بنجاح
+                  تم توليد {successCount} من 8 صور بنجاح
                 </div>
                 {successCount > 1 && (
                   <Button size="sm" variant="outline" className="text-xs gap-1.5" onClick={handleDownloadAll}>
@@ -275,7 +281,7 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
                 )}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {photos!.map((photo, i) => (
                   <PhotoCard key={photo.key} photo={photo} index={i} />
                 ))}
