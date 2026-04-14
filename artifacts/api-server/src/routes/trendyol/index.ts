@@ -555,7 +555,7 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
     let concepts: Array<{ key: string; label: string; prompt: string }> = [];
     try {
       const conceptRes = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: "gemini-3-flash-preview",
         contents: [
           {
             role: "user",
@@ -598,7 +598,7 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
     const results = await Promise.allSettled(
       concepts.map(async (concept) => {
         const response = await ai.models.generateContent({
-          model: "gemini-2.5-flash-image",
+          model: "gemini-3-pro-image-preview",
           contents: [
             {
               role: "user",
