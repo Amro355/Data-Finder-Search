@@ -13,13 +13,14 @@ import { GeneratedPhoto } from "@/types/trendyol";
 import { cn } from "@/lib/utils";
 
 const CONCEPT_COLORS: Record<string, string> = {
-  "white-bg":       "bg-gray-100    text-gray-800    border-gray-200",
-  "premium-studio": "bg-pink-100    text-pink-800    border-pink-200",
-  "lifestyle":      "bg-green-100   text-green-800   border-green-200",
-  "macro-detail":   "bg-orange-100  text-orange-800  border-orange-200",
-  "size-ref":       "bg-yellow-100  text-yellow-800  border-yellow-200",
-  "usage-demo":     "bg-purple-100  text-purple-800  border-purple-200",
-  "combo-set":      "bg-teal-100    text-teal-800    border-teal-200",
+  "white-bg":       "bg-gray-100   text-gray-800   border-gray-200",
+  "angle-45":       "bg-blue-100   text-blue-800   border-blue-200",
+  "lifestyle":      "bg-green-100  text-green-800  border-green-200",
+  "macro-detail":   "bg-orange-100 text-orange-800 border-orange-200",
+  "size-ref":       "bg-yellow-100 text-yellow-800 border-yellow-200",
+  "color-variant":  "bg-indigo-100 text-indigo-800 border-indigo-200",
+  "usage-demo":     "bg-purple-100 text-purple-800 border-purple-200",
+  "combo-set":      "bg-teal-100   text-teal-800   border-teal-200",
 };
 
 function downloadImage(dataUrl: string, label: string) {
@@ -160,13 +161,14 @@ function LoadingCard({ label, conceptKey }: LoadingCardProps) {
 }
 
 const CONCEPTS = [
-  { key: "white-bg",       label: "خلفية بيضاء" },
-  { key: "premium-studio", label: "ستوديو فاخر" },
-  { key: "lifestyle",      label: "مشهد حياتي" },
-  { key: "macro-detail",   label: "تفاصيل ماكرو" },
-  { key: "size-ref",       label: "مقارنة الحجم" },
-  { key: "usage-demo",     label: "طريقة الاستخدام" },
-  { key: "combo-set",      label: "المجموعة الكاملة" },
+  { key: "white-bg",      label: "خلفية بيضاء" },
+  { key: "angle-45",      label: "زاوية 45 درجة" },
+  { key: "lifestyle",     label: "مشهد حياتي" },
+  { key: "macro-detail",  label: "تفاصيل ماكرو" },
+  { key: "size-ref",      label: "مقارنة الحجم" },
+  { key: "color-variant", label: "ألوان المنتج" },
+  { key: "usage-demo",    label: "طريقة الاستخدام" },
+  { key: "combo-set",     label: "المجموعة الكاملة" },
 ];
 
 interface PhotoGeneratorProps {
@@ -276,7 +278,7 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
           {/* Info / action row */}
           {!hasResult && !isLoading && (
             <div className="rounded-xl bg-muted/50 border p-4 text-sm text-muted-foreground leading-relaxed space-y-2">
-              <p>سيقوم الذكاء الاصطناعي بتحليل صورة منتجك وتوليد <strong className="text-foreground">7 صور احترافية</strong> بأساليب تصوير تجاري عالمية — مستوحاة من أمازون وتاوباو، جاهزة للنشر على Trendyol.</p>
+              <p>سيقوم الذكاء الاصطناعي بتحليل صورة منتجك وتوليد <strong className="text-foreground">8 صور احترافية</strong> بأساليب تصوير تجاري عالمية — مستوحاة من أمازون وتاوباو، جاهزة للنشر على Trendyol.</p>
               <div className="flex flex-wrap gap-2 pt-1">
                 {CONCEPTS.map(c => (
                   <Badge key={c.key} variant="outline" className={cn("text-xs border", CONCEPT_COLORS[c.key])}>
@@ -320,7 +322,7 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-sm text-green-600 font-medium">
                   <CheckCircle2 className="w-4 h-4" />
-                  تم توليد {successCount} من 7 صور بنجاح
+                  تم توليد {successCount} من 8 صور بنجاح
                 </div>
                 {successCount > 1 && (
                   <Button size="sm" variant="outline" className="text-xs gap-1.5" onClick={handleDownloadAll}>
