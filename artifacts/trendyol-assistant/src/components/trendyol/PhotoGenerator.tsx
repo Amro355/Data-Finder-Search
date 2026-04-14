@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from "react";
-import { Wand2, Download, Loader2, AlertTriangle, CheckCircle2, ImageOff, X, Camera } from "lucide-react";
+import { Wand2, Download, Loader2, AlertTriangle, CheckCircle2, ImageOff, X, Camera, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useGeneratePhotos } from "@/hooks/use-trendyol";
+import { useGeneratePhotos, useRegeneratePhoto } from "@/hooks/use-trendyol";
 import { GeneratedPhoto } from "@/types/trendyol";
 import { cn } from "@/lib/utils";
 
@@ -34,22 +34,30 @@ function downloadImage(dataUrl: string, label: string) {
 interface PhotoCardProps {
   photo: GeneratedPhoto;
   index: number;
+  isRegenerating?: boolean;
+  onRegenerate?: () => void;
 }
 
-function PhotoCard({ photo, index }: PhotoCardProps) {
+function PhotoCard({ photo, isRegenerating, onRegenerate }: PhotoCardProps) {
   const badgeClass = CONCEPT_COLORS[photo.key] ?? "bg-gray-100 text-gray-700 border-gray-200";
+  const canRegenerate = !!photo.prompt && !!onRegenerate;
 
   return (
     <div className="flex flex-col gap-2">
       <div className="relative aspect-square rounded-xl overflow-hidden border bg-muted shadow-sm group">
-        {photo.imageDataUrl ? (
+        {isRegenerating ? (
+          <div className="absolute inset-0 bg-gradient-to-br from-muted to-muted/50 animate-pulse rounded-xl flex flex-col items-center justify-center gap-2">
+            <Loader2 className="w-8 h-8 text-muted-foreground/60 animate-spin" />
+            <p className="text-xs text-muted-foreground/60">جارٍ إعادة التوليد...</p>
+          </div>
+        ) : photo.imageDataUrl ? (
           <>
             <img
               src={photo.imageDataUrl}
               alt={photo.label}
               className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
             />
-            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
+            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100 gap-2">
               <Button
                 size="sm"
                 className="gap-1.5 text-xs shadow-lg"
@@ -58,6 +66,17 @@ function PhotoCard({ photo, index }: PhotoCardProps) {
                 <Download className="w-3.5 h-3.5" />
                 تنزيل
               </Button>
+              {canRegenerate && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="gap-1.5 text-xs shadow-lg"
+                  onClick={onRegenerate}
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  إعادة
+                </Button>
+              )}
             </div>
             <div className="absolute top-2 right-2">
               <CheckCircle2 className="w-4 h-4 text-green-500 drop-shadow" />
@@ -69,6 +88,12 @@ function PhotoCard({ photo, index }: PhotoCardProps) {
               <>
                 <AlertTriangle className="w-8 h-8 text-red-400" />
                 <p className="text-xs text-center text-red-500 leading-tight">{photo.error}</p>
+                {canRegenerate && (
+                  <Button size="sm" variant="outline" className="gap-1 text-xs mt-1" onClick={onRegenerate}>
+                    <RefreshCw className="w-3 h-3" />
+                    أعد المحاولة
+                  </Button>
+                )}
               </>
             ) : (
               <>
@@ -78,26 +103,32 @@ function PhotoCard({ photo, index }: PhotoCardProps) {
             )}
           </div>
         )}
-
-        {/* Loading skeleton overlay */}
-        {!photo.imageDataUrl && !photo.error && (
-          <div className="absolute inset-0 bg-gradient-to-br from-muted to-muted/50 animate-pulse rounded-xl" />
-        )}
       </div>
 
       <div className="flex items-center justify-between gap-2">
         <Badge variant="outline" className={cn("text-xs font-semibold px-2 py-0.5 border", badgeClass)}>
           {photo.label}
         </Badge>
-        {photo.imageDataUrl && (
-          <button
-            onClick={() => downloadImage(photo.imageDataUrl!, photo.label)}
-            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-primary transition-colors"
-          >
-            <Download className="w-3 h-3" />
-            PNG
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {photo.imageDataUrl && canRegenerate && !isRegenerating && (
+            <button
+              onClick={onRegenerate}
+              title="إعادة توليد هذه الصورة"
+              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-primary transition-colors"
+            >
+              <RefreshCw className="w-3 h-3" />
+            </button>
+          )}
+          {photo.imageDataUrl && (
+            <button
+              onClick={() => downloadImage(photo.imageDataUrl!, photo.label)}
+              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-primary transition-colors"
+            >
+              <Download className="w-3 h-3" />
+              PNG
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -129,13 +160,13 @@ function LoadingCard({ label, conceptKey }: LoadingCardProps) {
 }
 
 const CONCEPTS = [
-  { key: "white-bg",     label: "خلفية بيضاء" },
-  { key: "lifestyle",    label: "مشهد حياتي" },
-  { key: "macro-detail", label: "تفاصيل ماكرو" },
-  { key: "size-ref",     label: "مقارنة الحجم" },
-  { key: "premium-box",  label: "المنتج مع علبته" },
-  { key: "usage-demo",   label: "طريقة الاستخدام" },
-  { key: "combo-set",    label: "المجموعة الكاملة" },
+  { key: "white-bg",       label: "خلفية بيضاء" },
+  { key: "premium-studio", label: "ستوديو فاخر" },
+  { key: "lifestyle",      label: "مشهد حياتي" },
+  { key: "macro-detail",   label: "تفاصيل ماكرو" },
+  { key: "size-ref",       label: "مقارنة الحجم" },
+  { key: "usage-demo",     label: "طريقة الاستخدام" },
+  { key: "combo-set",      label: "المجموعة الكاملة" },
 ];
 
 interface PhotoGeneratorProps {
@@ -177,10 +208,13 @@ interface PhotoGeneratorDialogProps {
 
 export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle }: PhotoGeneratorDialogProps) {
   const [photos, setPhotos] = useState<GeneratedPhoto[] | null>(null);
+  const [regeneratingKeys, setRegeneratingKeys] = useState<Set<string>>(new Set());
   const generateMutation = useGeneratePhotos();
+  const regenerateMutation = useRegeneratePhoto();
 
   const handleGenerate = useCallback(async () => {
     setPhotos(null);
+    setRegeneratingKeys(new Set());
     try {
       const result = await generateMutation.mutateAsync(images);
       setPhotos(result.photos);
@@ -189,11 +223,28 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
     }
   }, [images, generateMutation]);
 
+  const handleRegenerate = useCallback(async (photo: GeneratedPhoto) => {
+    if (!photo.prompt || regeneratingKeys.has(photo.key)) return;
+
+    setRegeneratingKeys(prev => new Set(prev).add(photo.key));
+    try {
+      const updated = await regenerateMutation.mutateAsync({ images, photo: { key: photo.key, label: photo.label, prompt: photo.prompt } });
+      setPhotos(prev => prev?.map(p => p.key === photo.key ? updated : p) ?? prev);
+    } catch (err) {
+      setPhotos(prev => prev?.map(p => p.key === photo.key
+        ? { ...p, imageDataUrl: null, b64Image: null, error: (err as Error).message }
+        : p
+      ) ?? prev);
+    } finally {
+      setRegeneratingKeys(prev => { const next = new Set(prev); next.delete(photo.key); return next; });
+    }
+  }, [images, regeneratingKeys, regenerateMutation]);
+
   const handleClose = () => {
     onOpenChange(false);
-    // Reset state when closing so next open is fresh
     setTimeout(() => {
       setPhotos(null);
+      setRegeneratingKeys(new Set());
       generateMutation.reset();
     }, 300);
   };
@@ -281,7 +332,13 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {photos!.map((photo, i) => (
-                  <PhotoCard key={photo.key} photo={photo} index={i} />
+                  <PhotoCard
+                    key={photo.key}
+                    photo={photo}
+                    index={i}
+                    isRegenerating={regeneratingKeys.has(photo.key)}
+                    onRegenerate={photo.prompt ? () => handleRegenerate(photo) : undefined}
+                  />
                 ))}
               </div>
             </div>
@@ -312,7 +369,7 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
               ) : hasResult ? (
                 <>
                   <Wand2 className="w-4 h-4" />
-                  إعادة التوليد
+                  إعادة التوليد الكامل
                 </>
               ) : (
                 <>

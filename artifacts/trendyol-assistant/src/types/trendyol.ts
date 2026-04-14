@@ -50,6 +50,7 @@ export type TrendyolProductField = keyof TrendyolProduct;
 export interface GeneratedPhoto {
   key: string;
   label: string;
+  prompt?: string;
   b64Image: string | null;
   imageDataUrl?: string | null;
   error?: string;

@@ -614,7 +614,7 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
         const data = imgPart?.inlineData?.data;
         if (!data) throw new Error("No image data returned");
 
-        return { key: concept.key, label: concept.label, b64Image: data };
+        return { key: concept.key, label: concept.label, prompt: concept.prompt, b64Image: data };
       })
     );
 
@@ -623,6 +623,7 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       return {
         key: concepts[i].key,
         label: concepts[i].label,
+        prompt: concepts[i].prompt,
         b64Image: null as string | null,
         error: (r.reason as Error)?.message ?? "Generation failed",
       };
@@ -632,6 +633,52 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
   } catch (err) {
     req.log.error({ err }, "Error generating photos");
     res.status(500).json({ error: "Failed to generate photos" });
+  }
+});
+
+// ── Regenerate a single photo ─────────────────────────────────────────────────
+router.post("/regenerate-photo", upload.array("images", 8), async (req, res) => {
+  try {
+    const files = req.files as Express.Multer.File[] | undefined;
+    const { prompt, key, label } = req.body as { prompt?: string; key?: string; label?: string };
+
+    if (!files || files.length === 0) {
+      res.status(400).json({ error: "No images uploaded" });
+      return;
+    }
+    if (!prompt?.trim()) {
+      res.status(400).json({ error: "Missing prompt" });
+      return;
+    }
+
+    const imageParts = files.map((f) => ({
+      inlineData: {
+        data: f.buffer.toString("base64"),
+        mimeType: f.mimetype || "image/jpeg",
+      },
+    }));
+
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash-image",
+      contents: [
+        {
+          role: "user",
+          parts: [...imageParts, { text: prompt.trim() }],
+        },
+      ],
+      config: {
+        responseModalities: [Modality.TEXT, Modality.IMAGE],
+      },
+    });
+
+    const imgPart = response.candidates?.[0]?.content?.parts?.find(isInlineDataPart);
+    const data = imgPart?.inlineData?.data;
+    if (!data) throw new Error("No image data returned");
+
+    res.json({ photo: { key: key ?? "photo", label: label ?? "صورة", prompt: prompt.trim(), b64Image: data } });
+  } catch (err) {
+    req.log.error({ err }, "Error regenerating photo");
+    res.status(500).json({ error: "Failed to regenerate photo" });
   }
 });
 

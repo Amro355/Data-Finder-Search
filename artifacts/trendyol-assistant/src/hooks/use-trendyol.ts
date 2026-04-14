@@ -90,6 +90,43 @@ export function useGeneratePhotos() {
   });
 }
 
+export async function fetchRegeneratePhoto(
+  images: File[],
+  photo: { key: string; label: string; prompt: string },
+): Promise<GeneratedPhoto> {
+  const formData = new FormData();
+  images.slice(0, 8).forEach((img) => formData.append("images", img));
+  formData.append("prompt", photo.prompt);
+  formData.append("key", photo.key);
+  formData.append("label", photo.label);
+
+  const res = await fetch("/api/trendyol/regenerate-photo", {
+    method: "POST",
+    body: formData,
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => null);
+    throw new Error(errorData?.error || "Failed to regenerate photo");
+  }
+
+  const data = await res.json() as { photo: GeneratedPhoto };
+  return {
+    ...data.photo,
+    imageDataUrl: data.photo.b64Image ? `data:image/png;base64,${data.photo.b64Image}` : null,
+  };
+}
+
+export function useRegeneratePhoto() {
+  return useMutation<
+    GeneratedPhoto,
+    Error,
+    { images: File[]; photo: { key: string; label: string; prompt: string } }
+  >({
+    mutationFn: ({ images, photo }) => fetchRegeneratePhoto(images, photo),
+  });
+}
+
 /** Client-side image compression to max 512px JPEG 0.80 for AI grouping.
  *  512px aligns with GPT-4o detail:"low" (85 tokens/image, 9x fewer than "high").
  *  Enough resolution to identify product type, color, and shape. */
