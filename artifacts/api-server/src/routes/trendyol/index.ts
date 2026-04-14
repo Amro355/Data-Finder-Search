@@ -578,10 +578,15 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
         Array.isArray(parsed) &&
         parsed.length === 8 &&
         parsed.every(
-          (c): c is { key: string; label: string; prompt: string } =>
-            typeof c === "object" && c !== null &&
-            typeof (c as Record<string, unknown>).prompt === "string" &&
-            ((c as Record<string, unknown>).prompt as string).trim().length > 0
+          (c): c is { key: string; label: string; prompt: string } => {
+            if (typeof c !== "object" || c === null) return false;
+            const item = c as Record<string, unknown>;
+            return (
+              typeof item.prompt === "string" && (item.prompt as string).trim().length > 0 &&
+              typeof item.label === "string" && (item.label as string).trim().length > 0 &&
+              typeof item.key   === "string"
+            );
+          }
         )
       ) {
         // Pin to expected keys/labels in stable order — ignore model-returned keys
