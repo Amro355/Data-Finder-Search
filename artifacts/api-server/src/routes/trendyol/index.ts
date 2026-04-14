@@ -465,6 +465,25 @@ ${countryCodeHints}`;
 
 // ── AI Photo Generation ──────────────────────────────────────────────────────
 
+// ── Typed narrowing helpers for Gemini response parts ────────────────────────
+interface GeminiTextPart       { text: string }
+interface GeminiInlineDataPart { inlineData: { data: string; mimeType: string } }
+
+function isTextPart(p: unknown): p is GeminiTextPart {
+  return typeof p === "object" && p !== null && typeof (p as GeminiTextPart).text === "string";
+}
+
+function isInlineDataPart(p: unknown): p is GeminiInlineDataPart {
+  const part = p as GeminiInlineDataPart;
+  return (
+    typeof part === "object" &&
+    part !== null &&
+    typeof part.inlineData === "object" &&
+    part.inlineData !== null &&
+    typeof part.inlineData.data === "string"
+  );
+}
+
 // ── 8 professional e-commerce photo templates (Amazon/Taobao style) ──────────
 const PHOTO_TEMPLATE_GUIDE = `
 You are a professional e-commerce product photographer. Analyze the attached product image carefully and generate 8 complete photo prompts — one for each of the following international commercial photography styles. Fill in every [PLACEHOLDER] based on what you see in the product image. Keep the product identity (shape, color, branding, Arabic text, packaging) exactly the same across all prompts.
@@ -552,14 +571,23 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
         ],
       });
       const raw = conceptRes.candidates?.[0]?.content?.parts
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ?.find((p: any) => p.text)?.text as string | undefined ?? "[]";
+        ?.find(isTextPart)?.text ?? "[]";
       const clean = raw.replace(/```json|```/g, "").trim();
-      const parsed: Array<{ key: string; label: string; prompt: string }> = JSON.parse(clean);
-      if (parsed.length === 8) {
+      const parsed: unknown = JSON.parse(clean);
+      if (
+        Array.isArray(parsed) &&
+        parsed.length === 8 &&
+        parsed.every(
+          (c): c is { key: string; label: string; prompt: string } =>
+            typeof c === "object" && c !== null &&
+            typeof (c as Record<string, unknown>).prompt === "string" &&
+            ((c as Record<string, unknown>).prompt as string).trim().length > 0
+        )
+      ) {
+        // Pin to expected keys/labels in stable order — ignore model-returned keys
         concepts = parsed.map((c, i) => ({
-          key: c.key || FALLBACK_CONCEPTS[i].key,
-          label: c.label || FALLBACK_CONCEPTS[i].label,
+          key: FALLBACK_CONCEPTS[i].key,
+          label: c.label?.trim() || FALLBACK_CONCEPTS[i].label,
           prompt: c.prompt,
         }));
       } else {
@@ -585,12 +613,8 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
           },
         });
 
-        const imgPart = response.candidates?.[0]?.content?.parts?.find(
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (p: any) => p.inlineData
-        );
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const data = (imgPart as any)?.inlineData?.data as string | undefined;
+        const imgPart = response.candidates?.[0]?.content?.parts?.find(isInlineDataPart);
+        const data = imgPart?.inlineData?.data;
         if (!data) throw new Error("No image data returned");
 
         return { key: concept.key, label: concept.label, b64Image: data };
