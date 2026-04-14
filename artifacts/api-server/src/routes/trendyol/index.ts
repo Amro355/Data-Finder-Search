@@ -598,7 +598,7 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
     const results = await Promise.allSettled(
       concepts.map(async (concept) => {
         const response = await ai.models.generateContent({
-          model: "gemini-3.1-flash-image-preview",
+          model: "gemini-2.5-flash-image",
           contents: [
             {
               role: "user",
