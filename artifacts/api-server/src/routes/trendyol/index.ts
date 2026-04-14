@@ -484,47 +484,45 @@ function isInlineDataPart(p: unknown): p is GeminiInlineDataPart {
   );
 }
 
-// ── 8 professional e-commerce photo templates (Amazon/Taobao style) ──────────
-const PHOTO_TEMPLATE_GUIDE = `
-You are a professional e-commerce product photographer. Analyze the attached product image carefully and generate 7 complete photo prompts — one for each of the following international commercial photography styles. Fill in every [PLACEHOLDER] based on what you see in the product image. Keep the product identity (shape, color, branding, Arabic text, packaging) exactly the same across all prompts.
+// ── Stage 1 free-form master prompt ──────────────────────────────────────────
+const PHOTO_CONCEPT_PROMPT = `You are an expert e-commerce product photographer and AI image director working for Trendyol.
 
-STYLE 1 — White Background Main Image (Amazon/Trendyol main listing):
-Ultra-realistic studio photograph of [DESCRIBE EXACT PRODUCT] on a pure white seamless background, centered composition, product fills 85-90% of frame, shot with 85mm prime lens, f/8 sharpness, ISO 100, softbox high-key lighting with gentle contact shadow under product, natural accurate colors matching the reference image exactly, no props, no text overlays, no watermark, square 1:1 composition, commercial product photography. Do not change the product design, color, Arabic text or branding.
+STEP 1 — Analyze the product image in detail and mentally note:
+- Exact product type (e.g. lipstick, blush, serum, shoe, bag, watch, food item...)
+- Precise colors: describe every visible color with accuracy (e.g. dusty rose pink cap, ivory label with gold lettering, translucent amber liquid)
+- Material and texture of each surface (matte plastic, glass, fabric, leather, metal...)
+- Every piece of visible text — especially Arabic text — and logo/branding placement
+- Shape and proportions (tall slim bottle, square compact, round jar...)
+- Whether a retail box or outer packaging is visible in the image (yes or no)
+- Any accessories, applicators, caps, brushes, or components visible
 
-STYLE 2 — Lifestyle Scene:
-Lifestyle product photography of [DESCRIBE EXACT PRODUCT] in a [CHOOSE FITTING SCENE: modern minimalist home / bright kitchen countertop / cozy desk / bathroom counter / bedroom vanity — pick the most natural fit for this product], natural window light from the left side creating soft warm shadows, product placed on [CHOOSE FITTING SURFACE: marble countertop / wooden table / linen cloth / clean shelf], surrounded by [CHOOSE 2-3 MINIMAL COMPLEMENTARY PROPS that match this product type], shallow depth of field f/2.8 with product in sharp focus, warm color temperature 5500K, cozy and inviting atmosphere, editorial style composition, high resolution commercial photography. Product design and colors unchanged.
+STEP 2 — Based on your analysis, create 7 different professional commercial photo prompts that best showcase THIS specific product for Trendyol listings. Choose the 7 most impactful and diverse shooting concepts suited to THIS product type. Do not follow a fixed list — pick the angles, settings, and styles that will make THIS product look its best.
 
-STYLE 3 — Product Detail Close-up (Macro):
-Extreme close-up macro product photography of [DESCRIBE THE MOST INTERESTING DETAIL AREA of this product: label text area / texture / cap / applicator / material surface / stitching / connector], shot with 100mm macro lens at f/4, focused on [DESCRIBE THE SPECIFIC TEXTURE OR DETAIL], single directional studio light from upper right creating texture-revealing shadows, preserve natural grain and material texture, no plastic sheen, dark background gradient from #1a1a2e to #16213e for contrast, showing fine craftsmanship details, ultra-sharp commercial photography, 8K detail level. Arabic text and branding preserved exactly.
+Each prompt must:
+1. Describe the product using the exact details from Step 1 (colors, shape, materials, text)
+2. Preserve 100% of the product identity: do NOT change colors, Arabic text, logos, branding, shape
+3. Never invent packaging, boxes, or accessories that are NOT visible in the reference image
+4. Use professional photography terminology (lighting, lens, aperture, background)
+5. Be meaningfully different from the other 6 prompts
+6. Produce ultra-realistic, commercial-quality imagery suitable for Trendyol
 
-STYLE 4 — Size Reference Comparison:
-Product size reference photograph of [DESCRIBE EXACT PRODUCT] placed next to [CHOOSE APPROPRIATE REFERENCE: a standard credit card / an iPhone 15 Pro / a pencil — choose the best scale match] for size comparison, both items on a clean white surface, top-down flat lay composition shot directly from above, even studio lighting with minimal shadows, f/11 for maximum depth of field ensuring both items in sharp focus, neutral color temperature, accurate color reproduction, clean informational style, commercial product photography. Product design and colors unchanged.
-
-STYLE 5 — Premium Product Studio (Luxury):
-Create a premium studio product photo for [IDENTIFY THE PRODUCT NAME OR TYPE], keeping the exact original product shape, packaging, branding, label text, cap design, proportions, and color identity unchanged. IMPORTANT: Look at the reference image carefully — if a retail box is clearly visible in the reference image, show the product standing upright next to its retail box. If NO retail box is visible in the reference image, do NOT invent or add a box — instead show only the product in a premium elegant solo composition. In both cases: use a clean pure white background, soft high-end studio lighting, minimal shadows, luxury beauty-brand aesthetic, sharp focus, realistic material texture, elegant composition, commercial ecommerce style, centered layout, front-facing angle. Include a neat color swatch of the product formula in the foreground that matches the actual product shade, if relevant to the product category. Make the image look refined, feminine, modern, and premium, with accurate packaging details, crisp typography, and realistic reflections. Do not redesign, do not replace the logo, do not change the label text, do not alter the container shape, do not add extra props, do not change the product color. Ultra realistic, high resolution, catalog photography, luxury cosmetic campaign style.
-
-STYLE 6 — Product Usage Demonstration:
-Product in-use demonstration photograph showing [DESCRIBE HOW THIS PRODUCT IS NATURALLY USED — e.g. hands applying the product / person wearing it / product being opened], natural lifestyle setting with [DESCRIBE FITTING ENVIRONMENT for this product], product clearly visible and in focus as the main subject, candid natural pose, not overly staged, warm natural lighting simulating golden hour, f/3.5 aperture creating natural background separation, authentic and relatable atmosphere, editorial commercial photography style, high resolution output. Product design unchanged.
-
-STYLE 7 — Full Set / Flatlay (Combo):
-Product flatlay photograph showing [DESCRIBE EXACT PRODUCT and any packaging, box, accessories, or components visible in the reference image], all items arranged in an organized elegant layout on a clean white seamless surface, top-down overhead perspective shot directly from above, each item clearly separated with equal spacing, even diffused studio lighting with no harsh shadows, f/11 maximum sharpness across all items, clean minimal style, accurate colors matching the original, commercial catalog photography style. All original product details, text, and branding preserved exactly.
-
-IMPORTANT RULES FOR ALL 7 PROMPTS:
-- Keep the product exactly as it appears in the reference image
-- Do not change Arabic text, logos, colors, or packaging design
-- Do not add people's faces
-- Keep compositions clean and commercially usable
+CRITICAL RULES — violations will break the listing:
+- NEVER change any Arabic text, label text, or product color
+- NEVER add retail boxes or packaging not visible in the reference image
+- NEVER add people faces
+- Every prompt MUST mention the specific product colors from your Step 1 analysis
+- Keep all compositions clean and commercially publishable
 
 Return ONLY a valid JSON array of exactly 7 objects. No markdown, no explanation. Format:
 [
-  {"key": "white-bg",       "label": "خلفية بيضاء",      "prompt": "complete prompt for style 1"},
-  {"key": "lifestyle",      "label": "مشهد حياتي",        "prompt": "complete prompt for style 2"},
-  {"key": "macro-detail",   "label": "تفاصيل ماكرو",      "prompt": "complete prompt for style 3"},
-  {"key": "size-ref",       "label": "مقارنة الحجم",      "prompt": "complete prompt for style 4"},
-  {"key": "premium-box",    "label": "المنتج مع علبته",   "prompt": "complete prompt for style 5"},
-  {"key": "usage-demo",     "label": "طريقة الاستخدام",   "prompt": "complete prompt for style 6"},
-  {"key": "combo-set",      "label": "المجموعة الكاملة",  "prompt": "complete prompt for style 7"}
-]`;
+  {"label": "Arabic concept name (2-4 words)", "prompt": "Complete English image generation prompt with all exact product details..."},
+  {"label": "...", "prompt": "..."},
+  {"label": "...", "prompt": "..."},
+  {"label": "...", "prompt": "..."},
+  {"label": "...", "prompt": "..."},
+  {"label": "...", "prompt": "..."},
+  {"label": "...", "prompt": "..."}
+]`
 
 // ── Fallback: 7 generic concepts used when Stage 1 fails ─────────────────────
 const FALLBACK_CONCEPTS = [
@@ -553,7 +551,7 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       },
     }));
 
-    // ── Stage 1: Gemini text model analyzes product → fills 7 template prompts ──
+    // ── Stage 1: Gemini freely analyzes product and chooses 7 best photo concepts ──
     let concepts: Array<{ key: string; label: string; prompt: string }> = [];
     try {
       const conceptRes = await ai.models.generateContent({
@@ -561,7 +559,7 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
         contents: [
           {
             role: "user",
-            parts: [...imageParts, { text: PHOTO_TEMPLATE_GUIDE }],
+            parts: [...imageParts, { text: PHOTO_CONCEPT_PROMPT }],
           },
         ],
       });
@@ -583,11 +581,11 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
           }
         )
       ) {
-        // Pin to expected keys/labels in stable order — ignore model-returned keys
+        // Use index-based keys since the model freely chooses concepts
         concepts = parsed.map((c, i) => ({
-          key: FALLBACK_CONCEPTS[i].key,
-          label: c.label?.trim() || FALLBACK_CONCEPTS[i].label,
-          prompt: c.prompt,
+          key: `concept-${i + 1}`,
+          label: (c.label as string).trim(),
+          prompt: (c.prompt as string).trim(),
         }));
       } else {
         concepts = FALLBACK_CONCEPTS;
