@@ -9,6 +9,7 @@ import path from "path";
 import { ai } from "@workspace/integrations-gemini-ai";
 import { openrouter } from "@workspace/integrations-openrouter-ai";
 import { Modality } from "@google/genai";
+import OpenAI from "openai";
 import {
   lookupBrandId,
   fetchCategoryAttributes,
@@ -27,6 +28,12 @@ const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const router: IRouter = Router();
+
+// ── Qwen-Image client (Alibaba DashScope) ─────────────────────────────────────
+const qwenImage = new OpenAI({
+  apiKey: process.env.ALIBABA_API_KEY ?? "",
+  baseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+});
 
 const storage = multer.memoryStorage();
 const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024, files: 8 } });
@@ -520,6 +527,58 @@ Enhance presentation quality only.
 Do not change the product itself.
 The reference image is the source of truth for the product identity.`;
 
+// ── Helper: Generate image via Qwen-Image (DashScope) ─────────────────────────
+async function generateImageWithQwen(
+  imageFiles: Express.Multer.File[],
+  prompt: string
+): Promise<string> {
+  const refImages = imageFiles.slice(0, 4).map((f) => ({
+    type: "image_url" as const,
+    image_url: {
+      url: `data:${f.mimetype || "image/jpeg"};base64,${f.buffer.toString("base64")}`,
+    },
+  }));
+
+  const response = await qwenImage.chat.completions.create({
+    model: "qwen-vl-max",
+    messages: [
+      {
+        role: "user",
+        content: [
+          ...refImages,
+          { type: "text" as const, text: prompt },
+        ],
+      },
+    ],
+  });
+
+  const msg = response.choices[0]?.message?.content;
+  if (!msg) throw new Error("No content returned from Qwen-Image");
+
+  // DashScope returns image data either as base64 in content or image_url parts
+  // Try to extract base64 image from response content
+  if (typeof msg === "string") {
+    // Check if it contains a base64 data URL
+    const b64Match = msg.match(/data:image\/[a-z]+;base64,([A-Za-z0-9+/=]+)/);
+    if (b64Match) return b64Match[1];
+    throw new Error("Qwen-Image returned text instead of image. Try a different model.");
+  }
+
+  // Content is array of parts
+  if (Array.isArray(msg)) {
+    for (const part of msg) {
+      const p = part as Record<string, unknown>;
+      if (p.type === "image_url") {
+        const imgUrl = (p as { type: string; image_url: { url: string } }).image_url.url;
+        const b64 = imgUrl.replace(/^data:image\/[a-z]+;base64,/, "");
+        if (b64) return b64;
+      }
+    }
+  }
+
+  throw new Error("No image found in Qwen-Image response");
+}
+
 // ── Stage 1: Qwen analyzes the product and returns 5 free studio concepts ────
 const QWEN_ANALYSIS_PROMPT = `You are an expert e-commerce product photographer and creative director. Carefully examine the product image and identify:
 - Exact product type (cosmetic, food, electronics, fashion, household, etc.)
@@ -655,27 +714,11 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       concepts = FALLBACK_CONCEPTS;
     }
 
-    // ── Stage 2: Gemini image model generates one image per concept ────────────
+    // ── Stage 2: Qwen-Image generates one image per concept ──────────────────
     const results = await Promise.allSettled(
       concepts.map(async (concept) => {
-        const response = await ai.models.generateContent({
-          model: "gemini-2.5-flash-image",
-          contents: [
-            {
-              role: "user",
-              parts: [...imageParts, { text: concept.prompt }],
-            },
-          ],
-          config: {
-            responseModalities: [Modality.TEXT, Modality.IMAGE],
-          },
-        });
-
-        const imgPart = response.candidates?.[0]?.content?.parts?.find(isInlineDataPart);
-        const data = imgPart?.inlineData?.data;
-        if (!data) throw new Error("No image data returned");
-
-        return { key: concept.key, label: concept.label, prompt: concept.prompt, b64Image: data };
+        const b64Image = await generateImageWithQwen(files, concept.prompt);
+        return { key: concept.key, label: concept.label, prompt: concept.prompt, b64Image };
       })
     );
 
@@ -712,31 +755,8 @@ router.post("/regenerate-photo", upload.array("images", 8), async (req, res) => 
       return;
     }
 
-    const imageParts = files.map((f) => ({
-      inlineData: {
-        data: f.buffer.toString("base64"),
-        mimeType: f.mimetype || "image/jpeg",
-      },
-    }));
-
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash-image",
-      contents: [
-        {
-          role: "user",
-          parts: [...imageParts, { text: prompt.trim() }],
-        },
-      ],
-      config: {
-        responseModalities: [Modality.TEXT, Modality.IMAGE],
-      },
-    });
-
-    const imgPart = response.candidates?.[0]?.content?.parts?.find(isInlineDataPart);
-    const data = imgPart?.inlineData?.data;
-    if (!data) throw new Error("No image data returned");
-
-    res.json({ photo: { key: key ?? "photo", label: label ?? "صورة", prompt: prompt.trim(), b64Image: data } });
+    const b64Image = await generateImageWithQwen(files, prompt.trim());
+    res.json({ photo: { key: key ?? "photo", label: label ?? "صورة", prompt: prompt.trim(), b64Image } });
   } catch (err) {
     req.log.error({ err }, "Error regenerating photo");
     res.status(500).json({ error: "Failed to regenerate photo" });
