@@ -9,7 +9,6 @@ import path from "path";
 import { ai } from "@workspace/integrations-gemini-ai";
 import { openrouter } from "@workspace/integrations-openrouter-ai";
 import { Modality } from "@google/genai";
-import OpenAI from "openai";
 import {
   lookupBrandId,
   fetchCategoryAttributes,
@@ -29,10 +28,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const router: IRouter = Router();
 
-// ── Qwen-Image client (Alibaba DashScope) ─────────────────────────────────────
+// ── Wan2.7-Image client (Alibaba MaaS compatible mode) ────────────────────────
 const qwenImage = new OpenAI({
-  apiKey: process.env.ALIBABA_API_KEY ?? "",
-  baseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+  apiKey: process.env.OPENAI_API_KEY ?? "",
+  baseURL: process.env.ALIBABA_BASE_URL ?? "https://ws-14jpvgbsr96h3u4s.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
 });
 
 const storage = multer.memoryStorage();
@@ -527,56 +526,59 @@ Enhance presentation quality only.
 Do not change the product itself.
 The reference image is the source of truth for the product identity.`;
 
-// ── Helper: Generate image via Qwen-Image (DashScope) ─────────────────────────
+// ── Helper: Generate image via Wan2.7-Image (Alibaba MaaS) ────────────────────
 async function generateImageWithQwen(
-  imageFiles: Express.Multer.File[],
+  _imageFiles: Express.Multer.File[],
   prompt: string
 ): Promise<string> {
-  const refImages = imageFiles.slice(0, 4).map((f) => ({
-    type: "image_url" as const,
-    image_url: {
-      url: `data:${f.mimetype || "image/jpeg"};base64,${f.buffer.toString("base64")}`,
-    },
-  }));
-
   const response = await qwenImage.chat.completions.create({
-    model: "qwen-vl-max",
+    model: "wan2.7-image",
     messages: [
       {
         role: "user",
         content: [
-          ...refImages,
           { type: "text" as const, text: prompt },
         ],
       },
     ],
-  });
+  } as Parameters<typeof qwenImage.chat.completions.create>[0]);
 
   const msg = response.choices[0]?.message?.content;
-  if (!msg) throw new Error("No content returned from Qwen-Image");
+  if (!msg) throw new Error("No content returned from Wan2.7-Image");
 
-  // DashScope returns image data either as base64 in content or image_url parts
-  // Try to extract base64 image from response content
-  if (typeof msg === "string") {
-    // Check if it contains a base64 data URL
-    const b64Match = msg.match(/data:image\/[a-z]+;base64,([A-Za-z0-9+/=]+)/);
-    if (b64Match) return b64Match[1];
-    throw new Error("Qwen-Image returned text instead of image. Try a different model.");
-  }
-
-  // Content is array of parts
+  // Wan2.7-Image returns: content = [{type: "image", image: "<url>"}]
   if (Array.isArray(msg)) {
     for (const part of msg) {
       const p = part as Record<string, unknown>;
+      if (p.type === "image") {
+        const imageUrl = p.image as string;
+        if (!imageUrl) continue;
+        // Download the image and convert to base64
+        const res = await fetch(imageUrl);
+        if (!res.ok) throw new Error(`Failed to download generated image: ${res.status}`);
+        const arrayBuf = await res.arrayBuffer();
+        return Buffer.from(arrayBuf).toString("base64");
+      }
+      // Fallback: image_url format
       if (p.type === "image_url") {
         const imgUrl = (p as { type: string; image_url: { url: string } }).image_url.url;
-        const b64 = imgUrl.replace(/^data:image\/[a-z]+;base64,/, "");
-        if (b64) return b64;
+        if (imgUrl.startsWith("data:")) {
+          return imgUrl.replace(/^data:image\/[a-z]+;base64,/, "");
+        }
+        const res = await fetch(imgUrl);
+        if (!res.ok) throw new Error(`Failed to download generated image: ${res.status}`);
+        const arrayBuf = await res.arrayBuffer();
+        return Buffer.from(arrayBuf).toString("base64");
       }
     }
   }
 
-  throw new Error("No image found in Qwen-Image response");
+  if (typeof msg === "string") {
+    const b64Match = msg.match(/data:image\/[a-z]+;base64,([A-Za-z0-9+/=]+)/);
+    if (b64Match) return b64Match[1];
+  }
+
+  throw new Error("No image found in Wan2.7-Image response");
 }
 
 // ── Stage 1: Qwen analyzes the product and returns 5 free studio concepts ────
