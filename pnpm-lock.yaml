@@ -184,6 +184,9 @@ importers:
       '@workspace/integrations-gemini-ai':
         specifier: workspace:*
         version: link:../../lib/integrations-gemini-ai
+      '@workspace/integrations-openrouter-ai':
+        specifier: workspace:*
+        version: link:../../lib/integrations-openrouter-ai
       cookie-parser:
         specifier: ^1.4.7
         version: 1.4.7
@@ -696,6 +699,18 @@ importers:
         version: 7.1.1
 
   lib/integrations-openai-ai-server:
+    dependencies:
+      openai:
+        specifier: ^6.27.0
+        version: 6.33.0(ws@8.20.0)(zod@4.3.6)
+      p-limit:
+        specifier: ^7.3.0
+        version: 7.3.0
+      p-retry:
+        specifier: ^7.1.1
+        version: 7.1.1
+
+  lib/integrations-openrouter-ai:
     dependencies:
       openai:
         specifier: ^6.27.0

@@ -7,6 +7,7 @@ import { createRequire } from "module";
 import { fileURLToPath } from "url";
 import path from "path";
 import { ai } from "@workspace/integrations-gemini-ai";
+import { openrouter } from "@workspace/integrations-openrouter-ai";
 import { Modality } from "@google/genai";
 import {
   lookupBrandId,
@@ -484,8 +485,43 @@ function isInlineDataPart(p: unknown): p is GeminiInlineDataPart {
   );
 }
 
-// ── Stage 1: Hybrid prompt — first 3 fixed templates, last 5 Gemini chooses ───
-const PHOTO_CONCEPT_PROMPT = `You are an expert e-commerce product photographer. Carefully examine the product image and identify:
+// ── 3 Fixed concept prompts (used as-is for concepts 1–3) ────────────────────
+const FIXED_CONCEPT_1_PROMPT = `Create a premium studio product photo for keeping the exact original product shape, packaging, branding, label text, cap design, proportions, and color identity unchanged. Show the product standing upright next to its retail box on a clean pure white background, with soft high-end studio lighting, minimal shadows, luxury beauty-brand aesthetic, sharp focus, realistic material texture, elegant composition, commercial ecommerce style, centered layout, front-facing angle. Include a neat color swatch of the product formula in the foreground that matches the actual product shade. Make the image look refined, feminine, modern, and premium, with accurate packaging details, crisp typography, and realistic reflections. Do not redesign, do not replace the logo, do not change the label text, do not alter the container shape, do not add extra props, do not change the product color. Ultra realistic, high resolution, catalog photography, luxury cosmetic campaign style.`;
+
+const FIXED_CONCEPT_2_PROMPT = `Create a high-end studio product photograph using the attached reference image. Keep the product exactly the same in design, dimensions, color, material, branding, and all visible details.
+
+Place the product on a pure white background with soft diffused studio lighting, subtle realistic shadows, clean reflections, and sharp commercial detail. Build the composition according to the product category while keeping the same premium visual style:
+- beauty or makeup product: show closed, open, and applicator details
+- skincare or bottle product: show bottle, cap, and box if available
+- boxed retail item: show product with packaging in a clean arrangement
+- general product: show 2 to 4 elegant placements of the same item from realistic positions without changing the product
+
+The result should look like a luxury e-commerce hero image, minimal, polished, realistic, and suitable for online stores. Keep the frame clean and balanced with no unnecessary objects.`;
+
+const FIXED_CONCEPT_3_PROMPT = `Use the reference image as the exact product identity source.
+
+Preserve the product exactly as shown in the reference image.
+Do not redesign, restyle, reshape, simplify, or alter the product in any way.
+Keep the exact shape, proportions, dimensions, color, material, finish, branding, label layout, typography placement, cap design, and all visible details unchanged.
+
+Create a premium clean studio product photo.
+Show the same product in both closed and opened form, just like in the reference image.
+Display one closed product standing upright, one opened product with the cap removed, and the applicator placed naturally beside it if the product includes one.
+Keep the opened version identical to the original product packaging and structure.
+Do not invent new parts or change the opening mechanism.
+
+Background: pure white or very light neutral studio background.
+Lighting: soft diffused studio lighting with subtle realistic shadows and clean reflections.
+Composition: elegant centered layout, balanced spacing, luxury cosmetic advertising style.
+Camera angle: front-facing hero shot.
+Quality: photorealistic, ultra-detailed, sharp focus, realistic materials, premium commercial e-commerce product photography.
+
+Enhance presentation quality only.
+Do not change the product itself.
+The reference image is the source of truth for the product identity.`;
+
+// ── Stage 1: Qwen analyzes the product and returns 5 free studio concepts ────
+const QWEN_ANALYSIS_PROMPT = `You are an expert e-commerce product photographer and creative director. Carefully examine the product image and identify:
 - Exact product type (cosmetic, food, electronics, fashion, household, etc.)
 - Precise colors, materials, and surface finishes
 - All visible text — especially any Arabic text, brand name, labels
@@ -493,73 +529,48 @@ const PHOTO_CONCEPT_PROMPT = `You are an expert e-commerce product photographer.
 - Whether a retail box or outer packaging is visible
 - Any accessories, caps, applicators, or components visible
 
-═══ PART A — FIXED TEMPLATES (fill in [PLACEHOLDERS] only) ═══
+Then create exactly 5 tailored premium professional studio photography prompts that best showcase THIS specific product for e-commerce listings. Each prompt must:
+1. Describe the product using EXACT details from your image analysis (colors, shape, materials, visible text)
+2. Preserve 100% of the product identity — NEVER change Arabic text, logos, branding, or product colors
+3. Use professional photography terminology (lighting, lens, aperture, background)
+4. Be meaningfully different from the other 4 prompts
+5. Produce ultra-realistic, commercial-quality imagery suitable for Trendyol
 
-Fill in every [PLACEHOLDER] using ONLY what you see in the product image. Do not invent. Do not change Arabic text, logos, or product colors.
+Choose the 5 most impactful and diverse shooting concepts suited to THIS specific product. Concepts to consider (choose what fits best, adapt freely):
+- Macro detail close-up (label, texture, cap, material)
+- Size reference with everyday object
+- Multi-angle flatlay from above
+- Gradient or dark luxury background
+- Shadow play and reflections
+- Color context shot (on a surface matching the product's color palette)
+- Dramatic side lighting
+- Any other premium studio concept that suits the product
 
-TEMPLATE 1 — White Background:
-Ultra-realistic studio photograph of [DESCRIBE EXACT PRODUCT: type, colors, shape, materials, any visible text], on a pure white seamless background, centered composition, product fills 85-90% of frame, shot with 85mm prime lens, f/8 sharpness, ISO 100, softbox high-key lighting with gentle contact shadow under product, natural accurate colors, no props, no text overlays, no watermark, square 1:1 composition, commercial product photography
+CRITICAL: Do not add faces, do not invent packaging not in image, keep all compositions commercially publishable.
 
-TEMPLATE 2 — 45-Degree Angle:
-Professional product photograph of [DESCRIBE EXACT PRODUCT: type, colors, shape, materials], three-quarter view at 45-degree angle from slightly above, on a seamless light gray gradient background (#f0f0f0 to #ffffff), studio softbox lighting from upper left with subtle fill light from right, f/5.6 aperture for slight depth of field, sharp focus on product front, gentle bokeh on rear edge, natural material textures preserved, no artificial smoothing, commercial e-commerce photography style
-
-TEMPLATE 3 — Lifestyle Scene:
-Lifestyle product photography of [DESCRIBE EXACT PRODUCT] in a [CHOOSE THE MOST FITTING: modern minimalist living room / bright kitchen countertop / cozy home office desk / bathroom counter / bedroom vanity], natural window light from the left side creating soft warm shadows, product placed on [CHOOSE FITTING SURFACE: smooth white marble countertop / rustic wooden table / clean linen tablecloth], surrounded by [CHOOSE 2-3 PROPS THAT NATURALLY COMPLEMENT THIS PRODUCT TYPE], shallow depth of field f/2.8 with product in sharp focus, warm color temperature 5500K, cozy and inviting atmosphere, editorial style composition with rule of thirds placement, high resolution commercial photography
-
-═══ PART B — FREE PROFESSIONAL STUDIO SHOTS (concepts 4–8) ═══
-
-Based on your product analysis, create 5 tailored premium studio photography prompts that best showcase THIS specific product. You must choose the 5 most effective and diverse concepts for this product type, inspired by the following professional styles (use or adapt them as needed):
-
-STYLE A — Premium Studio with Box:
-Create a premium studio product photo for [PRODUCT WITH EXACT DETAILS], keeping the exact original product shape, packaging, branding, label text, cap design, proportions, and color identity unchanged. Show the product standing upright next to its retail box on a clean pure white background, with soft high-end studio lighting, minimal shadows, luxury brand aesthetic, sharp focus, realistic material texture, elegant composition, commercial ecommerce style, centered layout, front-facing angle. Include a neat color swatch of the product formula in the foreground that matches the actual product shade if applicable. Ultra realistic, high resolution, catalog photography, luxury campaign style.
-
-STYLE B — Multi-Arrangement Hero Shot:
-Create a high-end studio product photograph of [PRODUCT WITH EXACT DETAILS]. Keep the product exactly the same in design, dimensions, color, material, branding, and all visible details. Place the product on a pure white background with soft diffused studio lighting, subtle realistic shadows, clean reflections, and sharp commercial detail. Build the composition according to the product category: for beauty/makeup — show closed, open, and applicator; for skincare/bottle — show bottle, cap, and box if available; for boxed retail — show product with packaging; for general product — show 2 to 4 elegant placements from realistic positions. Result should look like a luxury e-commerce hero image — minimal, polished, realistic.
-
-STYLE C — Open & Closed Display:
-Create a premium clean studio product photo of [PRODUCT WITH EXACT DETAILS]. Show the product in both closed and opened form. Display one closed product standing upright, one opened product with the cap removed, and the applicator placed naturally beside it if applicable. Keep the opened version identical to the original product structure — do not invent new parts. Background: pure white or very light neutral studio. Lighting: soft diffused studio lighting with subtle realistic shadows and clean reflections. Composition: elegant centered layout, balanced spacing, luxury cosmetic advertising style. Camera: front-facing hero shot. Quality: photorealistic, ultra-detailed, sharp focus, realistic materials, premium commercial e-commerce photography.
-
-STYLE D — Macro Detail Close-up:
-Extreme close-up macro product photography of the most visually striking detail area of [PRODUCT WITH EXACT DETAILS] — such as label text, texture, cap, material surface, or fine craftsmanship. Shot with 100mm macro lens at f/4, single directional studio light from upper right creating texture-revealing shadows, dark gradient background (#1a1a2e to #16213e), ultra-sharp commercial photography at 8K detail level. Arabic text and branding preserved exactly.
-
-STYLE E — Size Reference & Flatlay:
-Clean flat lay or size reference photograph of [PRODUCT WITH EXACT DETAILS] on a white surface, either showing the product next to a common everyday object for scale, or arranged as a top-down overhead flatlay with packaging and accessories. Even diffused studio lighting, f/11 maximum depth of field, clean minimal style, accurate colors, commercial catalog photography.
-
-Choose 5 of these styles (A through E) that best match THIS product. If a style is not suitable (e.g., no retail box visible for Style A), adapt it creatively or replace with a different premium studio concept that better suits the product.
-
-CRITICAL RULES FOR ALL 8 PROMPTS:
-- Describe the product using EXACT details from your image analysis (colors, shape, materials, visible text)
-- NEVER change Arabic text, logos, branding, or product colors
-- NEVER add packaging or accessories not visible in the reference image
-- NEVER add human faces
-- Every prompt MUST preserve 100% of the product identity
-- Keep all compositions clean and commercially publishable
-
-Return ONLY a valid JSON array of exactly 8 objects. No markdown, no explanation. Format:
+Return ONLY a valid JSON array of exactly 5 objects. No markdown, no explanation. Format:
 [
-  {"key": "white-bg",   "label": "خلفية بيضاء",              "prompt": "complete filled Template 1"},
-  {"key": "angle-45",   "label": "زاوية 45 درجة",             "prompt": "complete filled Template 2"},
-  {"key": "lifestyle",  "label": "مشهد حياتي",                "prompt": "complete filled Template 3"},
-  {"key": "concept-4",  "label": "Arabic label (2-4 words)", "prompt": "tailored studio concept 4"},
-  {"key": "concept-5",  "label": "Arabic label (2-4 words)", "prompt": "tailored studio concept 5"},
-  {"key": "concept-6",  "label": "Arabic label (2-4 words)", "prompt": "tailored studio concept 6"},
-  {"key": "concept-7",  "label": "Arabic label (2-4 words)", "prompt": "tailored studio concept 7"},
-  {"key": "concept-8",  "label": "Arabic label (2-4 words)", "prompt": "tailored studio concept 8"}
+  {"label": "Arabic label (2-4 words)", "prompt": "Complete English image generation prompt with all exact product details..."},
+  {"label": "...", "prompt": "..."},
+  {"label": "...", "prompt": "..."},
+  {"label": "...", "prompt": "..."},
+  {"label": "...", "prompt": "..."}
 ]`;
 
-// ── Fallback: 8 generic concepts used when Stage 1 fails ─────────────────────
-const EXPECTED_KEYS   = ["white-bg", "angle-45", "lifestyle", "concept-4", "concept-5", "concept-6", "concept-7", "concept-8"] as const;
-const EXPECTED_LABELS = ["خلفية بيضاء", "زاوية 45 درجة", "مشهد حياتي", "ستوديو فاخر", "عرض متعدد", "مفتوح ومغلق", "تفاصيل ماكرو", "إطار كامل"] as const;
+// ── Fixed keys / labels for all 8 slots ──────────────────────────────────────
+const EXPECTED_KEYS   = ["concept-1", "concept-2", "concept-3", "concept-4", "concept-5", "concept-6", "concept-7", "concept-8"] as const;
+const EXPECTED_LABELS = ["ستوديو مع الكرتون", "تجميع المنتج", "مفتوح ومغلق", "ستوديو 4", "ستوديو 5", "ستوديو 6", "ستوديو 7", "ستوديو 8"] as const;
 
+// ── Fallback: 8 concepts used when Stage 1 fails ─────────────────────────────
 const FALLBACK_CONCEPTS = [
-  { key: "white-bg",   label: "خلفية بيضاء",   prompt: "Ultra-realistic studio photograph of the product on a pure white seamless background, centered composition, product fills 85-90% of frame, shot with 85mm prime lens, f/8 sharpness, ISO 100, softbox high-key lighting with gentle contact shadow under product, natural accurate colors, no props, no text, no logos, no watermark, square 1:1 composition, commercial product photography. Keep all original product details, colors, Arabic text and branding exactly as reference." },
-  { key: "angle-45",   label: "زاوية 45 درجة",  prompt: "Professional product photograph of the product, three-quarter view at 45-degree angle from slightly above, on a seamless light gray gradient background (#f0f0f0 to #ffffff), studio softbox lighting from upper left with subtle fill light from right, f/5.6 aperture for slight depth of field, sharp focus on product front, gentle bokeh on rear edge, natural material textures preserved, no artificial smoothing, commercial e-commerce photography style. Product colors and branding unchanged." },
-  { key: "lifestyle",  label: "مشهد حياتي",     prompt: "Lifestyle product photography of the product in a modern minimalist home setting, natural window light from the left side creating soft warm shadows, product placed on a smooth white marble countertop, surrounded by 2-3 minimal complementary props, shallow depth of field f/2.8 with product in sharp focus, warm color temperature 5500K, cozy and inviting atmosphere, editorial style composition with rule of thirds placement, high resolution commercial photography. Product design and colors unchanged." },
-  { key: "concept-4",  label: "ستوديو فاخر",   prompt: "Create a premium studio product photo for the product, keeping the exact original product shape, packaging, branding, label text, cap design, proportions, and color identity unchanged. Show the product standing upright next to its retail box on a clean pure white background, with soft high-end studio lighting, minimal shadows, luxury brand aesthetic, sharp focus, realistic material texture, elegant composition, commercial ecommerce style, centered layout, front-facing angle. Ultra realistic, high resolution, catalog photography, luxury campaign style. Do not change Arabic text, logos, or product color." },
-  { key: "concept-5",  label: "عرض متعدد",      prompt: "Create a high-end studio product photograph. Keep the product exactly the same in design, dimensions, color, material, branding, and all visible details. Place the product on a pure white background with soft diffused studio lighting, subtle realistic shadows, clean reflections, and sharp commercial detail. Show 2 to 4 elegant placements of the same item from realistic positions without changing the product. The result should look like a luxury e-commerce hero image, minimal, polished, realistic, and suitable for online stores." },
-  { key: "concept-6",  label: "مفتوح ومغلق",   prompt: "Create a premium clean studio product photo. Show the product in both closed and opened form. Display one closed product standing upright, one opened product with the cap removed, and the applicator placed naturally beside it if the product includes one. Background: pure white or very light neutral studio. Lighting: soft diffused studio lighting with subtle realistic shadows and clean reflections. Composition: elegant centered layout, balanced spacing, luxury advertising style. Quality: photorealistic, ultra-detailed, sharp focus, realistic materials, premium commercial e-commerce photography." },
-  { key: "concept-7",  label: "تفاصيل ماكرو",  prompt: "Extreme close-up macro product photography of the most visually striking detail area of the product — label text, texture, cap, or material surface. Shot with 100mm macro lens at f/4, single directional studio light from upper right creating texture-revealing shadows, dark gradient background (#1a1a2e to #16213e), ultra-sharp commercial photography at 8K detail level. Arabic text and branding preserved exactly." },
-  { key: "concept-8",  label: "إطار كامل",     prompt: "Product flatlay photograph showing the complete set including the product and all visible packaging, accessories, or components, arranged in an organized grid on a clean white seamless surface, top-down overhead perspective, each item clearly separated with equal spacing, even diffused studio lighting, f/11 maximum sharpness across all items, clean minimal style, accurate colors, commercial catalog photography style. All original product details and branding preserved." },
+  { key: "concept-1", label: "ستوديو مع الكرتون", prompt: FIXED_CONCEPT_1_PROMPT },
+  { key: "concept-2", label: "تجميع المنتج",       prompt: FIXED_CONCEPT_2_PROMPT },
+  { key: "concept-3", label: "مفتوح ومغلق",        prompt: FIXED_CONCEPT_3_PROMPT },
+  { key: "concept-4", label: "تفاصيل ماكرو",       prompt: "Extreme close-up macro product photography of the most visually striking detail area of the product — label text, texture, cap, or material surface. Shot with 100mm macro lens at f/4, single directional studio light from upper right creating texture-revealing shadows, dark gradient background (#1a1a2e to #16213e), ultra-sharp commercial photography at 8K detail level. Arabic text and branding preserved exactly." },
+  { key: "concept-5", label: "خلفية فاخرة",        prompt: "Premium product photography of the product on a rich dark charcoal background with dramatic side lighting from upper left creating depth and luxury mood, subtle reflective surface below, elegant soft shadow, ultra-sharp focus, luxury brand aesthetic, commercial e-commerce photography. Product identity, colors, and Arabic branding unchanged." },
+  { key: "concept-6", label: "مقارنة الحجم",       prompt: "Product size reference photograph of the product placed next to a standard credit card for scale comparison, both items on a clean white surface, top-down flat lay composition shot directly from above, even studio lighting with minimal shadows, f/11 maximum depth of field ensuring both items in sharp focus, neutral color temperature, clean informational style, commercial product photography. Product unchanged." },
+  { key: "concept-7", label: "فلات لاي علوي",      prompt: "Top-down overhead flatlay product photography of the product arranged with its packaging and complementary minimal elements on a clean white seamless surface, perfectly centered, even diffused studio lighting with no harsh shadows, f/11 maximum sharpness, clean minimal style, accurate colors, commercial catalog photography. All original product details and branding preserved." },
+  { key: "concept-8", label: "إضاءة درامية",       prompt: "Dramatic split-lighting studio product photography of the product, half the product illuminated by warm golden light from the right, the other half in soft shadow, on a pure black background, ultra-sharp focus on product surface details, luxury brand commercial photography style. Product shape, colors, and Arabic branding unchanged." },
 ];
 
 router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
@@ -578,25 +589,40 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       },
     }));
 
-    // ── Stage 1: Gemini freely analyzes product and chooses 7 best photo concepts ──
+    // ── Stage 1: Qwen analyzes the product and generates 5 tailored studio concepts ──
+    // First 3 concepts are always fixed; last 5 come from Qwen
     let concepts: Array<{ key: string; label: string; prompt: string }> = [];
+
+    // Build OpenRouter image_url message parts from uploaded files
+    const qwenImageParts = files.slice(0, 4).map((f) => ({
+      type: "image_url" as const,
+      image_url: {
+        url: `data:${f.mimetype || "image/jpeg"};base64,${f.buffer.toString("base64")}`,
+      },
+    }));
+
     try {
-      const conceptRes = await ai.models.generateContent({
-        model: "gemini-3-flash-preview",
-        contents: [
+      const qwenRes = await openrouter.chat.completions.create({
+        model: "qwen/qwen-vl-max",
+        max_tokens: 8192,
+        messages: [
           {
             role: "user",
-            parts: [...imageParts, { text: PHOTO_CONCEPT_PROMPT }],
+            content: [
+              ...qwenImageParts,
+              { type: "text" as const, text: QWEN_ANALYSIS_PROMPT },
+            ],
           },
         ],
       });
-      const raw = conceptRes.candidates?.[0]?.content?.parts
-        ?.find(isTextPart)?.text ?? "[]";
+
+      const raw = qwenRes.choices[0]?.message?.content ?? "[]";
       const clean = raw.replace(/```json|```/g, "").trim();
       const parsed: unknown = JSON.parse(clean);
+
       if (
         Array.isArray(parsed) &&
-        parsed.length === 8 &&
+        parsed.length === 5 &&
         parsed.every(
           (c): c is { label: string; prompt: string } => {
             if (typeof c !== "object" || c === null) return false;
@@ -608,16 +634,24 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
           }
         )
       ) {
-        // Pin to the 8 fixed keys regardless of what the model returns in "key"
-        concepts = parsed.map((c, i) => ({
-          key: EXPECTED_KEYS[i],
-          label: (c.label as string).trim() || EXPECTED_LABELS[i],
+        // Prepend the 3 fixed concepts, then the 5 Qwen-generated ones
+        const qwenConcepts = parsed.map((c, i) => ({
+          key: EXPECTED_KEYS[3 + i],
+          label: (c.label as string).trim() || EXPECTED_LABELS[3 + i],
           prompt: (c.prompt as string).trim(),
         }));
+        concepts = [
+          { key: "concept-1", label: "ستوديو مع الكرتون", prompt: FIXED_CONCEPT_1_PROMPT },
+          { key: "concept-2", label: "تجميع المنتج",       prompt: FIXED_CONCEPT_2_PROMPT },
+          { key: "concept-3", label: "مفتوح ومغلق",        prompt: FIXED_CONCEPT_3_PROMPT },
+          ...qwenConcepts,
+        ];
       } else {
+        req.log.warn({ parsed }, "Qwen returned unexpected format, using fallback");
         concepts = FALLBACK_CONCEPTS;
       }
-    } catch {
+    } catch (err) {
+      req.log.warn({ err }, "Qwen Stage 1 failed, using fallback concepts");
       concepts = FALLBACK_CONCEPTS;
     }
 
