@@ -484,10 +484,18 @@ function isInlineDataPart(p: unknown): p is GeminiInlineDataPart {
   );
 }
 
-// ── Stage 1: 8 fixed e-commerce templates — Gemini fills in [PLACEHOLDERS] ───
-const PHOTO_CONCEPT_PROMPT = `You are an expert e-commerce product photographer. Carefully examine the product image and identify: exact product type, precise colors and materials, any visible text or Arabic branding, shape and proportions, and any accessories or packaging visible.
+// ── Stage 1: Hybrid prompt — first 3 fixed templates, last 5 Gemini chooses ───
+const PHOTO_CONCEPT_PROMPT = `You are an expert e-commerce product photographer. Carefully examine the product image and identify:
+- Exact product type (cosmetic, food, electronics, fashion, household, etc.)
+- Precise colors, materials, and surface finishes
+- All visible text — especially any Arabic text, brand name, labels
+- Shape, proportions, packaging type (bottle, tube, box, pouch, etc.)
+- Whether a retail box or outer packaging is visible
+- Any accessories, caps, applicators, or components visible
 
-Then fill in every [PLACEHOLDER] in the 8 templates below using ONLY what you can see in the product image. Do not invent details. Do not change Arabic text, logos, or product colors.
+═══ PART A — FIXED TEMPLATES (fill in [PLACEHOLDERS] only) ═══
+
+Fill in every [PLACEHOLDER] using ONLY what you see in the product image. Do not invent. Do not change Arabic text, logos, or product colors.
 
 TEMPLATE 1 — White Background:
 Ultra-realistic studio photograph of [DESCRIBE EXACT PRODUCT: type, colors, shape, materials, any visible text], on a pure white seamless background, centered composition, product fills 85-90% of frame, shot with 85mm prime lens, f/8 sharpness, ISO 100, softbox high-key lighting with gentle contact shadow under product, natural accurate colors, no props, no text overlays, no watermark, square 1:1 composition, commercial product photography
@@ -498,46 +506,60 @@ Professional product photograph of [DESCRIBE EXACT PRODUCT: type, colors, shape,
 TEMPLATE 3 — Lifestyle Scene:
 Lifestyle product photography of [DESCRIBE EXACT PRODUCT] in a [CHOOSE THE MOST FITTING: modern minimalist living room / bright kitchen countertop / cozy home office desk / bathroom counter / bedroom vanity], natural window light from the left side creating soft warm shadows, product placed on [CHOOSE FITTING SURFACE: smooth white marble countertop / rustic wooden table / clean linen tablecloth], surrounded by [CHOOSE 2-3 PROPS THAT NATURALLY COMPLEMENT THIS PRODUCT TYPE], shallow depth of field f/2.8 with product in sharp focus, warm color temperature 5500K, cozy and inviting atmosphere, editorial style composition with rule of thirds placement, high resolution commercial photography
 
-TEMPLATE 4 — Product Detail Close-up:
-Extreme close-up macro product photography of [IDENTIFY THE MOST VISUALLY INTERESTING DETAIL AREA of this product: label text area / texture / cap / applicator / material surface], shot with 100mm macro lens at f/4, focused on [DESCRIBE THE SPECIFIC TEXTURE OR DETAIL visible on this product], single directional studio light from upper right creating texture-revealing shadows, preserve natural grain and material texture, no plastic sheen, dark background gradient from #1a1a2e to #16213e for contrast, showing fine craftsmanship details, ultra-sharp commercial photography, 8K detail level
+═══ PART B — FREE PROFESSIONAL STUDIO SHOTS (concepts 4–8) ═══
 
-TEMPLATE 5 — Size Reference:
-Product size reference photograph of [DESCRIBE EXACT PRODUCT] placed next to [CHOOSE THE BEST MATCH: a standard credit card (for small products) / an iPhone 15 Pro (for medium products) / a 13-inch laptop (for large products)] for scale comparison, both items on a clean white surface, top-down flat lay composition shot directly from above, even studio lighting with minimal shadows, f/11 for maximum depth of field ensuring both items in sharp focus, neutral color temperature, accurate color reproduction, clean informational style, commercial product photography
+Based on your product analysis, create 5 tailored premium studio photography prompts that best showcase THIS specific product. You must choose the 5 most effective and diverse concepts for this product type, inspired by the following professional styles (use or adapt them as needed):
 
-TEMPLATE 6 — Color Variant Display:
-Product color variant display of [DESCRIBE EXACT PRODUCT] in [STATE THE EXACT MAIN COLOR of this product as seen in the image], identical three-quarter view at 30-degree angle, on pure white background, consistent softbox lighting setup: key light upper left, fill light right side, rim light from behind, f/8 sharpness, same exact camera position and framing, accurate color reproduction matching real product color, uniform white balance D65, commercial product photography
+STYLE A — Premium Studio with Box:
+Create a premium studio product photo for [PRODUCT WITH EXACT DETAILS], keeping the exact original product shape, packaging, branding, label text, cap design, proportions, and color identity unchanged. Show the product standing upright next to its retail box on a clean pure white background, with soft high-end studio lighting, minimal shadows, luxury brand aesthetic, sharp focus, realistic material texture, elegant composition, commercial ecommerce style, centered layout, front-facing angle. Include a neat color swatch of the product formula in the foreground that matches the actual product shade if applicable. Ultra realistic, high resolution, catalog photography, luxury campaign style.
 
-TEMPLATE 7 — Usage Demonstration:
-Product in-use demonstration photograph of [DESCRIBE HOW THIS SPECIFIC PRODUCT IS NATURALLY USED — e.g. hands applying the product / person wearing it / product being opened / in use at its intended location], natural lifestyle setting with [DESCRIBE THE MOST FITTING ENVIRONMENT for this specific product type], product clearly visible and in focus as the main subject, candid natural pose, not overly staged, warm natural lighting simulating golden hour, f/3.5 aperture creating natural background separation, authentic and relatable atmosphere, editorial commercial photography style, high resolution output
+STYLE B — Multi-Arrangement Hero Shot:
+Create a high-end studio product photograph of [PRODUCT WITH EXACT DETAILS]. Keep the product exactly the same in design, dimensions, color, material, branding, and all visible details. Place the product on a pure white background with soft diffused studio lighting, subtle realistic shadows, clean reflections, and sharp commercial detail. Build the composition according to the product category: for beauty/makeup — show closed, open, and applicator; for skincare/bottle — show bottle, cap, and box if available; for boxed retail — show product with packaging; for general product — show 2 to 4 elegant placements from realistic positions. Result should look like a luxury e-commerce hero image — minimal, polished, realistic.
 
-TEMPLATE 8 — Full Set Flatlay:
-Product flatlay photograph showing complete set contents of [DESCRIBE THE PRODUCT AND ALL VISIBLE PACKAGING, ACCESSORIES, OR COMPONENTS seen in the reference image], all items arranged in organized grid layout on a clean white seamless surface, top-down overhead perspective shot directly from above, each item clearly separated with equal spacing, even diffused studio lighting with no harsh shadows, f/11 maximum sharpness across all items, clean minimal style, accurate colors, items labeled with subtle positioning, commercial catalog photography style
+STYLE C — Open & Closed Display:
+Create a premium clean studio product photo of [PRODUCT WITH EXACT DETAILS]. Show the product in both closed and opened form. Display one closed product standing upright, one opened product with the cap removed, and the applicator placed naturally beside it if applicable. Keep the opened version identical to the original product structure — do not invent new parts. Background: pure white or very light neutral studio. Lighting: soft diffused studio lighting with subtle realistic shadows and clean reflections. Composition: elegant centered layout, balanced spacing, luxury cosmetic advertising style. Camera: front-facing hero shot. Quality: photorealistic, ultra-detailed, sharp focus, realistic materials, premium commercial e-commerce photography.
+
+STYLE D — Macro Detail Close-up:
+Extreme close-up macro product photography of the most visually striking detail area of [PRODUCT WITH EXACT DETAILS] — such as label text, texture, cap, material surface, or fine craftsmanship. Shot with 100mm macro lens at f/4, single directional studio light from upper right creating texture-revealing shadows, dark gradient background (#1a1a2e to #16213e), ultra-sharp commercial photography at 8K detail level. Arabic text and branding preserved exactly.
+
+STYLE E — Size Reference & Flatlay:
+Clean flat lay or size reference photograph of [PRODUCT WITH EXACT DETAILS] on a white surface, either showing the product next to a common everyday object for scale, or arranged as a top-down overhead flatlay with packaging and accessories. Even diffused studio lighting, f/11 maximum depth of field, clean minimal style, accurate colors, commercial catalog photography.
+
+Choose 5 of these styles (A through E) that best match THIS product. If a style is not suitable (e.g., no retail box visible for Style A), adapt it creatively or replace with a different premium studio concept that better suits the product.
+
+CRITICAL RULES FOR ALL 8 PROMPTS:
+- Describe the product using EXACT details from your image analysis (colors, shape, materials, visible text)
+- NEVER change Arabic text, logos, branding, or product colors
+- NEVER add packaging or accessories not visible in the reference image
+- NEVER add human faces
+- Every prompt MUST preserve 100% of the product identity
+- Keep all compositions clean and commercially publishable
 
 Return ONLY a valid JSON array of exactly 8 objects. No markdown, no explanation. Format:
 [
-  {"key": "white-bg",       "label": "خلفية بيضاء",       "prompt": "complete filled Template 1 prompt"},
-  {"key": "angle-45",       "label": "زاوية 45 درجة",      "prompt": "complete filled Template 2 prompt"},
-  {"key": "lifestyle",      "label": "مشهد حياتي",          "prompt": "complete filled Template 3 prompt"},
-  {"key": "macro-detail",   "label": "تفاصيل ماكرو",        "prompt": "complete filled Template 4 prompt"},
-  {"key": "size-ref",       "label": "مقارنة الحجم",        "prompt": "complete filled Template 5 prompt"},
-  {"key": "color-variant",  "label": "ألوان المنتج",         "prompt": "complete filled Template 6 prompt"},
-  {"key": "usage-demo",     "label": "طريقة الاستخدام",     "prompt": "complete filled Template 7 prompt"},
-  {"key": "combo-set",      "label": "المجموعة الكاملة",    "prompt": "complete filled Template 8 prompt"}
+  {"key": "white-bg",   "label": "خلفية بيضاء",              "prompt": "complete filled Template 1"},
+  {"key": "angle-45",   "label": "زاوية 45 درجة",             "prompt": "complete filled Template 2"},
+  {"key": "lifestyle",  "label": "مشهد حياتي",                "prompt": "complete filled Template 3"},
+  {"key": "concept-4",  "label": "Arabic label (2-4 words)", "prompt": "tailored studio concept 4"},
+  {"key": "concept-5",  "label": "Arabic label (2-4 words)", "prompt": "tailored studio concept 5"},
+  {"key": "concept-6",  "label": "Arabic label (2-4 words)", "prompt": "tailored studio concept 6"},
+  {"key": "concept-7",  "label": "Arabic label (2-4 words)", "prompt": "tailored studio concept 7"},
+  {"key": "concept-8",  "label": "Arabic label (2-4 words)", "prompt": "tailored studio concept 8"}
 ]`;
 
 // ── Fallback: 8 generic concepts used when Stage 1 fails ─────────────────────
-const EXPECTED_KEYS   = ["white-bg", "angle-45", "lifestyle", "macro-detail", "size-ref", "color-variant", "usage-demo", "combo-set"] as const;
-const EXPECTED_LABELS = ["خلفية بيضاء", "زاوية 45 درجة", "مشهد حياتي", "تفاصيل ماكرو", "مقارنة الحجم", "ألوان المنتج", "طريقة الاستخدام", "المجموعة الكاملة"] as const;
+const EXPECTED_KEYS   = ["white-bg", "angle-45", "lifestyle", "concept-4", "concept-5", "concept-6", "concept-7", "concept-8"] as const;
+const EXPECTED_LABELS = ["خلفية بيضاء", "زاوية 45 درجة", "مشهد حياتي", "ستوديو فاخر", "عرض متعدد", "مفتوح ومغلق", "تفاصيل ماكرو", "إطار كامل"] as const;
 
 const FALLBACK_CONCEPTS = [
-  { key: "white-bg",      label: "خلفية بيضاء",       prompt: "Ultra-realistic studio photograph of the product on a pure white seamless background, centered composition, product fills 85-90% of frame, shot with 85mm prime lens, f/8 sharpness, ISO 100, softbox high-key lighting with gentle contact shadow under product, natural accurate colors, no props, no text, no logos, no watermark, square 1:1 composition, commercial product photography. Keep all original product details, colors, Arabic text and branding exactly as reference." },
-  { key: "angle-45",      label: "زاوية 45 درجة",      prompt: "Professional product photograph of the product, three-quarter view at 45-degree angle from slightly above, on a seamless light gray gradient background (#f0f0f0 to #ffffff), studio softbox lighting from upper left with subtle fill light from right, f/5.6 aperture for slight depth of field, sharp focus on product front, gentle bokeh on rear edge, natural material textures preserved, no artificial smoothing, commercial e-commerce photography style. Product colors and branding unchanged." },
-  { key: "lifestyle",     label: "مشهد حياتي",          prompt: "Lifestyle product photography of the product in a modern minimalist home setting, natural window light from the left side creating soft warm shadows, product placed on a smooth white marble countertop, surrounded by 2-3 minimal complementary props, shallow depth of field f/2.8 with product in sharp focus, warm color temperature 5500K, cozy and inviting atmosphere, editorial style composition with rule of thirds placement, high resolution commercial photography. Product design and colors unchanged." },
-  { key: "macro-detail",  label: "تفاصيل ماكرو",        prompt: "Extreme close-up macro product photography of the most visually interesting detail area of the product — label text, texture, cap, or material surface, shot with 100mm macro lens at f/4, single directional studio light from upper right creating texture-revealing shadows, preserve natural grain and material texture, no plastic sheen, dark background gradient from #1a1a2e to #16213e for contrast, ultra-sharp commercial photography, 8K detail level. Arabic text and branding preserved exactly." },
-  { key: "size-ref",      label: "مقارنة الحجم",        prompt: "Product size reference photograph of the product placed next to a standard credit card for scale comparison, both items on a clean white surface, top-down flat lay composition shot directly from above, even studio lighting with minimal shadows, f/11 for maximum depth of field ensuring both items in sharp focus, neutral color temperature, accurate color reproduction, clean informational style, commercial product photography. Product unchanged." },
-  { key: "color-variant", label: "ألوان المنتج",         prompt: "Product color variant display of the product showing its exact color, identical three-quarter view at 30-degree angle, on pure white background, consistent softbox lighting setup: key light upper left, fill light right side, rim light from behind, f/8 sharpness, accurate color reproduction matching real product color, uniform white balance D65, commercial product photography. Product colors and branding unchanged." },
-  { key: "usage-demo",    label: "طريقة الاستخدام",     prompt: "Product in-use demonstration photograph showing the product being naturally used, natural lifestyle setting with warm ambient environment, product clearly visible and in focus as the main subject, candid natural pose, not overly staged, warm natural lighting simulating golden hour, f/3.5 aperture creating natural background separation, authentic and relatable atmosphere, editorial commercial photography style, high resolution output. Product design unchanged." },
-  { key: "combo-set",     label: "المجموعة الكاملة",    prompt: "Product flatlay photograph showing the complete set including the product and all visible packaging, accessories, or components, all items arranged in an organized grid layout on a clean white seamless surface, top-down overhead perspective shot directly from above, each item clearly separated with equal spacing, even diffused studio lighting with no harsh shadows, f/11 maximum sharpness across all items, clean minimal style, accurate colors, commercial catalog photography style. All original product details and branding preserved." },
+  { key: "white-bg",   label: "خلفية بيضاء",   prompt: "Ultra-realistic studio photograph of the product on a pure white seamless background, centered composition, product fills 85-90% of frame, shot with 85mm prime lens, f/8 sharpness, ISO 100, softbox high-key lighting with gentle contact shadow under product, natural accurate colors, no props, no text, no logos, no watermark, square 1:1 composition, commercial product photography. Keep all original product details, colors, Arabic text and branding exactly as reference." },
+  { key: "angle-45",   label: "زاوية 45 درجة",  prompt: "Professional product photograph of the product, three-quarter view at 45-degree angle from slightly above, on a seamless light gray gradient background (#f0f0f0 to #ffffff), studio softbox lighting from upper left with subtle fill light from right, f/5.6 aperture for slight depth of field, sharp focus on product front, gentle bokeh on rear edge, natural material textures preserved, no artificial smoothing, commercial e-commerce photography style. Product colors and branding unchanged." },
+  { key: "lifestyle",  label: "مشهد حياتي",     prompt: "Lifestyle product photography of the product in a modern minimalist home setting, natural window light from the left side creating soft warm shadows, product placed on a smooth white marble countertop, surrounded by 2-3 minimal complementary props, shallow depth of field f/2.8 with product in sharp focus, warm color temperature 5500K, cozy and inviting atmosphere, editorial style composition with rule of thirds placement, high resolution commercial photography. Product design and colors unchanged." },
+  { key: "concept-4",  label: "ستوديو فاخر",   prompt: "Create a premium studio product photo for the product, keeping the exact original product shape, packaging, branding, label text, cap design, proportions, and color identity unchanged. Show the product standing upright next to its retail box on a clean pure white background, with soft high-end studio lighting, minimal shadows, luxury brand aesthetic, sharp focus, realistic material texture, elegant composition, commercial ecommerce style, centered layout, front-facing angle. Ultra realistic, high resolution, catalog photography, luxury campaign style. Do not change Arabic text, logos, or product color." },
+  { key: "concept-5",  label: "عرض متعدد",      prompt: "Create a high-end studio product photograph. Keep the product exactly the same in design, dimensions, color, material, branding, and all visible details. Place the product on a pure white background with soft diffused studio lighting, subtle realistic shadows, clean reflections, and sharp commercial detail. Show 2 to 4 elegant placements of the same item from realistic positions without changing the product. The result should look like a luxury e-commerce hero image, minimal, polished, realistic, and suitable for online stores." },
+  { key: "concept-6",  label: "مفتوح ومغلق",   prompt: "Create a premium clean studio product photo. Show the product in both closed and opened form. Display one closed product standing upright, one opened product with the cap removed, and the applicator placed naturally beside it if the product includes one. Background: pure white or very light neutral studio. Lighting: soft diffused studio lighting with subtle realistic shadows and clean reflections. Composition: elegant centered layout, balanced spacing, luxury advertising style. Quality: photorealistic, ultra-detailed, sharp focus, realistic materials, premium commercial e-commerce photography." },
+  { key: "concept-7",  label: "تفاصيل ماكرو",  prompt: "Extreme close-up macro product photography of the most visually striking detail area of the product — label text, texture, cap, or material surface. Shot with 100mm macro lens at f/4, single directional studio light from upper right creating texture-revealing shadows, dark gradient background (#1a1a2e to #16213e), ultra-sharp commercial photography at 8K detail level. Arabic text and branding preserved exactly." },
+  { key: "concept-8",  label: "إطار كامل",     prompt: "Product flatlay photograph showing the complete set including the product and all visible packaging, accessories, or components, arranged in an organized grid on a clean white seamless surface, top-down overhead perspective, each item clearly separated with equal spacing, even diffused studio lighting, f/11 maximum sharpness across all items, clean minimal style, accurate colors, commercial catalog photography style. All original product details and branding preserved." },
 ];
 
 router.post("/generate-photos", upload.array("images", 8), async (req, res) => {

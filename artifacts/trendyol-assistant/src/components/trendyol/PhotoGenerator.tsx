@@ -13,14 +13,14 @@ import { GeneratedPhoto } from "@/types/trendyol";
 import { cn } from "@/lib/utils";
 
 const CONCEPT_COLORS: Record<string, string> = {
-  "white-bg":       "bg-gray-100   text-gray-800   border-gray-200",
-  "angle-45":       "bg-blue-100   text-blue-800   border-blue-200",
-  "lifestyle":      "bg-green-100  text-green-800  border-green-200",
-  "macro-detail":   "bg-orange-100 text-orange-800 border-orange-200",
-  "size-ref":       "bg-yellow-100 text-yellow-800 border-yellow-200",
-  "color-variant":  "bg-indigo-100 text-indigo-800 border-indigo-200",
-  "usage-demo":     "bg-purple-100 text-purple-800 border-purple-200",
-  "combo-set":      "bg-teal-100   text-teal-800   border-teal-200",
+  "white-bg":   "bg-gray-100   text-gray-800   border-gray-200",
+  "angle-45":   "bg-blue-100   text-blue-800   border-blue-200",
+  "lifestyle":  "bg-green-100  text-green-800  border-green-200",
+  "concept-4":  "bg-pink-100   text-pink-800   border-pink-200",
+  "concept-5":  "bg-violet-100 text-violet-800 border-violet-200",
+  "concept-6":  "bg-rose-100   text-rose-800   border-rose-200",
+  "concept-7":  "bg-orange-100 text-orange-800 border-orange-200",
+  "concept-8":  "bg-teal-100   text-teal-800   border-teal-200",
 };
 
 function downloadImage(dataUrl: string, label: string) {
@@ -161,14 +161,14 @@ function LoadingCard({ label, conceptKey }: LoadingCardProps) {
 }
 
 const CONCEPTS = [
-  { key: "white-bg",      label: "خلفية بيضاء" },
-  { key: "angle-45",      label: "زاوية 45 درجة" },
-  { key: "lifestyle",     label: "مشهد حياتي" },
-  { key: "macro-detail",  label: "تفاصيل ماكرو" },
-  { key: "size-ref",      label: "مقارنة الحجم" },
-  { key: "color-variant", label: "ألوان المنتج" },
-  { key: "usage-demo",    label: "طريقة الاستخدام" },
-  { key: "combo-set",     label: "المجموعة الكاملة" },
+  { key: "white-bg",  label: "خلفية بيضاء" },
+  { key: "angle-45",  label: "زاوية 45 درجة" },
+  { key: "lifestyle", label: "مشهد حياتي" },
+  { key: "concept-4", label: "ستوديو 4" },
+  { key: "concept-5", label: "ستوديو 5" },
+  { key: "concept-6", label: "ستوديو 6" },
+  { key: "concept-7", label: "ستوديو 7" },
+  { key: "concept-8", label: "ستوديو 8" },
 ];
 
 interface PhotoGeneratorProps {
@@ -278,13 +278,16 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
           {/* Info / action row */}
           {!hasResult && !isLoading && (
             <div className="rounded-xl bg-muted/50 border p-4 text-sm text-muted-foreground leading-relaxed space-y-2">
-              <p>سيقوم الذكاء الاصطناعي بتحليل صورة منتجك وتوليد <strong className="text-foreground">8 صور احترافية</strong> بأساليب تصوير تجاري عالمية — مستوحاة من أمازون وتاوباو، جاهزة للنشر على Trendyol.</p>
+              <p>سيقوم الذكاء الاصطناعي بتحليل صورة منتجك وتوليد <strong className="text-foreground">8 صور احترافية</strong> — 3 قوالب ثابتة + 5 يختارها بما يناسب منتجك:</p>
               <div className="flex flex-wrap gap-2 pt-1">
-                {CONCEPTS.map(c => (
+                {CONCEPTS.slice(0, 3).map(c => (
                   <Badge key={c.key} variant="outline" className={cn("text-xs border", CONCEPT_COLORS[c.key])}>
                     {c.label}
                   </Badge>
                 ))}
+                <Badge variant="outline" className="text-xs border bg-pink-50 text-pink-700 border-pink-200">
+                  + 5 أنماط ستوديو احترافية مخصصة
+                </Badge>
               </div>
               <p className="text-xs text-amber-600 mt-1">قد يستغرق التوليد 90-120 ثانية. جودة الصور تعتمد على وضوح صورة المنتج الأصلية.</p>
             </div>
