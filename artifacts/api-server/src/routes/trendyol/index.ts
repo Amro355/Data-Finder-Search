@@ -28,11 +28,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const router: IRouter = Router();
 
-// ── Wan2.7-Image client (Alibaba MaaS compatible mode) ────────────────────────
-const qwenImage = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY ?? "",
-  baseURL: process.env.ALIBABA_BASE_URL ?? "https://ws-14jpvgbsr96h3u4s.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
-});
 
 const storage = multer.memoryStorage();
 const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024, files: 8 } });
@@ -526,59 +521,44 @@ Enhance presentation quality only.
 Do not change the product itself.
 The reference image is the source of truth for the product identity.`;
 
-// ── Helper: Generate image via Wan2.7-Image (Alibaba MaaS) ────────────────────
-async function generateImageWithQwen(
-  _imageFiles: Express.Multer.File[],
+// ── Helper: Generate image via Gemini 2.5 Flash Image ────────────────────────
+async function generateImageWithGemini(
+  imageFiles: Express.Multer.File[],
   prompt: string
 ): Promise<string> {
-  const response = await qwenImage.chat.completions.create({
-    model: "wan2.7-image",
-    messages: [
+  // Build inline image parts from product photos (up to 4)
+  const imageParts = imageFiles.slice(0, 4).map((f) => ({
+    inlineData: {
+      data: f.buffer.toString("base64"),
+      mimeType: f.mimetype || "image/jpeg",
+    },
+  }));
+
+  const response = await ai.models.generateContent({
+    model: "gemini-2.5-flash-image",
+    contents: [
       {
         role: "user",
-        content: [
-          { type: "text" as const, text: prompt },
+        parts: [
+          ...imageParts,
+          { text: prompt },
         ],
       },
     ],
-  } as Parameters<typeof qwenImage.chat.completions.create>[0]);
+    config: {
+      responseModalities: [Modality.TEXT, Modality.IMAGE],
+    },
+  });
 
-  const msg = response.choices[0]?.message?.content;
-  if (!msg) throw new Error("No content returned from Wan2.7-Image");
+  const imagePart = response.candidates?.[0]?.content?.parts?.find(
+    (part: { inlineData?: { data?: string; mimeType?: string } }) => part.inlineData
+  );
 
-  // Wan2.7-Image returns: content = [{type: "image", image: "<url>"}]
-  if (Array.isArray(msg)) {
-    for (const part of msg) {
-      const p = part as Record<string, unknown>;
-      if (p.type === "image") {
-        const imageUrl = p.image as string;
-        if (!imageUrl) continue;
-        // Download the image and convert to base64
-        const res = await fetch(imageUrl);
-        if (!res.ok) throw new Error(`Failed to download generated image: ${res.status}`);
-        const arrayBuf = await res.arrayBuffer();
-        return Buffer.from(arrayBuf).toString("base64");
-      }
-      // Fallback: image_url format
-      if (p.type === "image_url") {
-        const imgUrl = (p as { type: string; image_url: { url: string } }).image_url.url;
-        if (imgUrl.startsWith("data:")) {
-          return imgUrl.replace(/^data:image\/[a-z]+;base64,/, "");
-        }
-        const res = await fetch(imgUrl);
-        if (!res.ok) throw new Error(`Failed to download generated image: ${res.status}`);
-        const arrayBuf = await res.arrayBuffer();
-        return Buffer.from(arrayBuf).toString("base64");
-      }
-    }
+  if (!imagePart?.inlineData?.data) {
+    throw new Error("No image returned from Gemini");
   }
 
-  if (typeof msg === "string") {
-    const b64Match = msg.match(/data:image\/[a-z]+;base64,([A-Za-z0-9+/=]+)/);
-    if (b64Match) return b64Match[1];
-  }
-
-  throw new Error("No image found in Wan2.7-Image response");
+  return imagePart.inlineData.data;
 }
 
 // ── Stage 1: Qwen analyzes the product and returns 5 free studio concepts ────
@@ -716,10 +696,10 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       concepts = FALLBACK_CONCEPTS;
     }
 
-    // ── Stage 2: Qwen-Image generates one image per concept ──────────────────
+    // ── Stage 2: Gemini generates one image per concept ──────────────────────
     const results = await Promise.allSettled(
       concepts.map(async (concept) => {
-        const b64Image = await generateImageWithQwen(files, concept.prompt);
+        const b64Image = await generateImageWithGemini(files, concept.prompt);
         return { key: concept.key, label: concept.label, prompt: concept.prompt, b64Image };
       })
     );
@@ -757,7 +737,7 @@ router.post("/regenerate-photo", upload.array("images", 8), async (req, res) => 
       return;
     }
 
-    const b64Image = await generateImageWithQwen(files, prompt.trim());
+    const b64Image = await generateImageWithGemini(files, prompt.trim());
     res.json({ photo: { key: key ?? "photo", label: label ?? "صورة", prompt: prompt.trim(), b64Image } });
   } catch (err) {
     req.log.error({ err }, "Error regenerating photo");
