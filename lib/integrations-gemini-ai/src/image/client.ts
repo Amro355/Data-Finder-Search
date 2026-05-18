@@ -20,7 +20,7 @@ export async function generateImage(
     throw new Error("Gemini AI integration is not configured");
   }
   const response = await imageAi.models.generateContent({
-    model: "gemini-2.5-flash-image",
+    model: "gemini-3.1-flash-image-preview",
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     config: {
       responseModalities: [Modality.TEXT, Modality.IMAGE],
