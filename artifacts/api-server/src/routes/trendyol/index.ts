@@ -30,7 +30,7 @@ const router: IRouter = Router();
 
 
 const storage = multer.memoryStorage();
-const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024, files: 8 } });
+const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024, files: 13 } });
 const bulkUpload = multer({ storage, limits: { fileSize: 20 * 1024 * 1024, files: 1000 } });
 
 const openai =
@@ -284,7 +284,7 @@ function preFilterCategories(allCategories: Category[], queryKeywords: string[],
   return result.map((s) => s.cat);
 }
 
-router.post("/analyze", upload.array("images", 8), async (req, res) => {
+router.post("/analyze", upload.array("images", 13), async (req, res) => {
   try {
     const files = req.files as Express.Multer.File[] | undefined;
 
@@ -608,8 +608,8 @@ Return ONLY a valid JSON array of exactly 5 objects. No markdown, no explanation
 ]`;
 
 // ── Fixed keys / labels for all 8 slots ──────────────────────────────────────
-const EXPECTED_KEYS   = ["concept-1", "concept-2", "concept-3", "concept-4", "concept-5", "concept-6", "concept-7", "concept-8"] as const;
-const EXPECTED_LABELS = ["الصورة الرئيسية", "الزاوية المكمّلة", "مشهد حياة", "التفاصيل القريبة", "مرجع الحجم", "معرض الألوان", "مشهد استخدام", "صورة المجموعة"] as const;
+const EXPECTED_KEYS   = ["concept-1", "concept-2", "concept-3", "concept-4", "concept-5", "concept-6", "concept-7", "concept-8", "concept-9", "concept-10", "concept-11", "concept-12", "concept-13"] as const;
+const EXPECTED_LABELS = ["الصورة الرئيسية", "الزاوية المكمّلة", "مشهد حياة", "التفاصيل القريبة", "مرجع الحجم", "معرض الألوان", "مشهد استخدام", "صورة المجموعة", "خلفية بيضاء", "زاوية 45°", "حياة بسيطة", "تكبير دقيق", "قياس الحجم"] as const;
 
 // ── Fallback: 8 concepts used when Stage 1 fails ─────────────────────────────
 const FALLBACK_CONCEPTS = [
@@ -627,9 +627,14 @@ Create a product in-use demonstration photograph of this exact product in a natu
   { key: "concept-8", label: "صورة المجموعة",       prompt: `Use the reference image as the exact product identity source. Preserve the product exactly as shown — same shape, dimensions, color, material, finish, branding, label layout, typography, and all visible details. Do not redesign, restyle, reshape, or alter the product in any way.
 
 Create a product flatlay photograph showing the complete contents. All items arranged in organized layout on a clean white seamless surface. Top-down overhead perspective shot directly from above. Each item clearly separated with equal spacing. Even diffused studio lighting with no harsh shadows. f/11 maximum sharpness across all items. Clean minimal style, accurate colors. Commercial catalog photography style. The reference image is the source of truth for product identity.` },
+  { key: "concept-9",  label: "خلفية بيضاء",     prompt: OLD_CONCEPT_1_PROMPT },
+  { key: "concept-10", label: "زاوية 45°",        prompt: OLD_CONCEPT_2_PROMPT },
+  { key: "concept-11", label: "حياة بسيطة",       prompt: OLD_CONCEPT_3_PROMPT },
+  { key: "concept-12", label: "تكبير دقيق",       prompt: OLD_CONCEPT_4_PROMPT },
+  { key: "concept-13", label: "قياس الحجم",       prompt: OLD_CONCEPT_5_PROMPT },
 ];
 
-router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
+router.post("/generate-photos", upload.array("images", 13), async (req, res) => {
   try {
     const files = req.files as Express.Multer.File[] | undefined;
 
@@ -677,7 +682,7 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
 });
 
 // ── Regenerate a single photo ─────────────────────────────────────────────────
-router.post("/regenerate-photo", upload.array("images", 8), async (req, res) => {
+router.post("/regenerate-photo", upload.array("images", 13), async (req, res) => {
   try {
     const files = req.files as Express.Multer.File[] | undefined;
     const { prompt, key, label } = req.body as { prompt?: string; key?: string; label?: string };

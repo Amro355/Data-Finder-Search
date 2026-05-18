@@ -21,6 +21,11 @@ const CONCEPT_COLORS: Record<string, string> = {
   "concept-6": "bg-orange-100 text-orange-800 border-orange-200",
   "concept-7": "bg-yellow-100 text-yellow-800 border-yellow-200",
   "concept-8": "bg-teal-100   text-teal-800   border-teal-200",
+  "concept-9": "bg-gray-100   text-gray-800   border-gray-200",
+  "concept-10": "bg-cyan-100   text-cyan-800   border-cyan-200",
+  "concept-11": "bg-indigo-100 text-indigo-800 border-indigo-200",
+  "concept-12": "bg-lime-100   text-lime-800   border-lime-200",
+  "concept-13": "bg-slate-100  text-slate-800  border-slate-200",
 };
 
 function downloadImage(dataUrl: string, label: string) {
@@ -169,6 +174,11 @@ const CONCEPTS = [
   { key: "concept-6", label: "معرض الألوان" },
   { key: "concept-7", label: "مشهد استخدام" },
   { key: "concept-8", label: "صورة المجموعة" },
+  { key: "concept-9", label: "خلفية بيضاء" },
+  { key: "concept-10", label: "زاوية 45°" },
+  { key: "concept-11", label: "حياة بسيطة" },
+  { key: "concept-12", label: "تكبير دقيق" },
+  { key: "concept-13", label: "قياس الحجم" },
 ];
 
 interface PhotoGeneratorProps {
@@ -278,15 +288,15 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
           {/* Info / action row */}
           {!hasResult && !isLoading && (
             <div className="rounded-xl bg-muted/50 border p-4 text-sm text-muted-foreground leading-relaxed space-y-2">
-              <p>سيقوم الذكاء الاصطناعي بتحليل صورة منتجك وتوليد <strong className="text-foreground">8 صور احترافية</strong> — 3 ثابتة + 5 يختارها Qwen بما يناسب منتجك:</p>
+              <p>سيقوم الذكاء الاصطناعي بتحليل صورة منتجك وتوليد <strong className="text-foreground">13 صورة احترافية</strong> — 8 جديدة + 5 أصلية محفوظة:</p>
               <div className="flex flex-wrap gap-2 pt-1">
-                {CONCEPTS.slice(0, 3).map(c => (
+                {CONCEPTS.slice(0, 8).map(c => (
                   <Badge key={c.key} variant="outline" className={cn("text-xs border", CONCEPT_COLORS[c.key])}>
                     {c.label}
                   </Badge>
                 ))}
                 <Badge variant="outline" className="text-xs border bg-blue-50 text-blue-700 border-blue-200">
-                  + 5 أنماط يختارها Qwen
+                  + 5 أصلية
                 </Badge>
               </div>
               <p className="text-xs text-amber-600 mt-1">قد يستغرق التوليد 90-120 ثانية. جودة الصور تعتمد على وضوح صورة المنتج الأصلية.</p>
@@ -300,7 +310,7 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
                 <Loader2 className="w-4 h-4 animate-spin" />
                 جاري تحليل المنتج وتوليد الصور... قد يستغرق هذا دقيقة.
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3">
                 {CONCEPTS.map(c => (
                   <LoadingCard key={c.key} label={c.label} conceptKey={c.key} />
                 ))}
@@ -325,7 +335,7 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-sm text-green-600 font-medium">
                   <CheckCircle2 className="w-4 h-4" />
-                  تم توليد {successCount} من 8 صور بنجاح
+                  تم توليد {successCount} من 13 صورة بنجاح
                 </div>
                 {successCount > 1 && (
                   <Button size="sm" variant="outline" className="text-xs gap-1.5" onClick={handleDownloadAll}>
@@ -335,7 +345,7 @@ export function PhotoGeneratorDialog({ open, onOpenChange, images, productTitle 
                 )}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3">
                 {photos!.map((photo, i) => (
                   <PhotoCard
                     key={photo.key}

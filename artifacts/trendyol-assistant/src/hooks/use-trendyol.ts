@@ -64,7 +64,7 @@ export function useAnalyzeProduct() {
 
 export async function fetchGeneratePhotos(images: File[]): Promise<GeneratePhotosResponse> {
   const formData = new FormData();
-  images.slice(0, 8).forEach((img) => formData.append("images", img));
+  images.slice(0, 13).forEach((img) => formData.append("images", img));
 
   const res = await fetch("/api/trendyol/generate-photos", {
     method: "POST",
@@ -95,7 +95,7 @@ export async function fetchRegeneratePhoto(
   photo: { key: string; label: string; prompt: string },
 ): Promise<GeneratedPhoto> {
   const formData = new FormData();
-  images.slice(0, 8).forEach((img) => formData.append("images", img));
+  images.slice(0, 13).forEach((img) => formData.append("images", img));
   formData.append("prompt", photo.prompt);
   formData.append("key", photo.key);
   formData.append("label", photo.label);
