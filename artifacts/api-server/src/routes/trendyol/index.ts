@@ -527,7 +527,7 @@ async function generateImageWithGemini(
   }
 
   const response = await ai.models.generateContent({
-    model: "gemini-3.1-flash-image-preview",
+    model: "gemini-2.5-flash-image",
     contents: [
       {
         role: "user",
@@ -647,12 +647,14 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
 
     const photos = results.map((r, i) => {
       if (r.status === "fulfilled") return r.value;
+      const errMsg = (r.reason as Error)?.message ?? "Generation failed";
+      req.log.error({ err: r.reason, concept: concepts[i].key }, `Photo generation failed: ${errMsg}`);
       return {
         key: concepts[i].key,
         label: concepts[i].label,
         prompt: concepts[i].prompt,
         b64Image: null as string | null,
-        error: (r.reason as Error)?.message ?? "Generation failed",
+        error: errMsg,
       };
     });
 
