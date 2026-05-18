@@ -33,10 +33,13 @@ const storage = multer.memoryStorage();
 const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024, files: 8 } });
 const bulkUpload = multer({ storage, limits: { fileSize: 20 * 1024 * 1024, files: 1000 } });
 
-const openai = new OpenAI({
-  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
-  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
-});
+const openai =
+  process.env.AI_INTEGRATIONS_OPENAI_API_KEY && process.env.AI_INTEGRATIONS_OPENAI_BASE_URL
+    ? new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      })
+    : undefined;
 
 // Exact color list from Trendyol template قائمةقيمالسمات sheet
 const ALLOWED_COLORS = [
@@ -327,7 +330,7 @@ router.post("/analyze", upload.array("images", 8), async (req, res) => {
     // ── Stage 1: Quick keyword extraction to drive category pre-filter ──────────
     // Uses gpt-4o-mini for speed (this stage is latency-critical)
     let categoryKeywords: string[] = [];
-    if (allCategories.length > 0) {
+    if (allCategories.length > 0 && openai) {
       const kwResponse = await openai.chat.completions.create({
         model: "gpt-4o-mini",
         max_tokens: 200,
@@ -433,6 +436,11 @@ ${countryCodeHints}`;
 - لا تخترع باركود أو بلد منشأ أو مكونات إذا لم تظهر
 - إذا لم تكن الفئة مؤكدة اختر الأقرب واذكرها في reviewNote${categoriesContext}`;
 
+    if (!openai) {
+      res.status(503).json({ error: "OpenAI integration is not configured" });
+      return;
+    }
+
     const response = await openai.chat.completions.create({
       model: "gpt-4o",
       max_tokens: 4000,
@@ -533,6 +541,10 @@ async function generateImageWithGemini(
       mimeType: f.mimetype || "image/jpeg",
     },
   }));
+
+  if (!ai) {
+    throw new Error("Gemini AI integration is not configured");
+  }
 
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash-image",
@@ -641,6 +653,11 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
         url: `data:${f.mimetype || "image/jpeg"};base64,${f.buffer.toString("base64")}`,
       },
     }));
+
+    if (!openrouter) {
+      req.log.warn("OpenRouter integration is not configured — using fallback concepts");
+      throw new Error("OpenRouter integration is not configured");
+    }
 
     try {
       const qwenRes = await openrouter.chat.completions.create({
@@ -878,7 +895,9 @@ async function publishOneProduct(
         product.brandName, product.description,
       ].filter(Boolean).join(", ");
 
-      try {
+      if (!openai) {
+        req.log.warn("OpenAI integration is not configured — skipping attribute fill");
+      } else try {
         const attrResponse = await openai.chat.completions.create({
           model: "gpt-5.2",
           max_completion_tokens: 512,
@@ -1128,6 +1147,10 @@ STRICT RULES:
 Respond with ONLY valid JSON (no markdown, no explanation):
 [{"imageIndices":[${indices[0]}],"suggestedName":"اسم المنتج"}, ...]`;
 
+  if (!openai) {
+    throw new Error("OpenAI integration is not configured");
+  }
+
   const response = await openai.chat.completions.create({
     model: "gpt-4o",
     max_tokens: 3000,
@@ -1237,6 +1260,9 @@ If no merges needed, respond: []
 Do NOT include groups that should stay separate.`;
 
   let mergeInstructions: { merge: number[] }[] = [];
+  if (!openai) {
+    throw new Error("OpenAI integration is not configured");
+  }
   try {
     const response = await openai.chat.completions.create({
       model: "gpt-4o",
