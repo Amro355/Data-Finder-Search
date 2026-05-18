@@ -634,76 +634,8 @@ router.post("/generate-photos", upload.array("images", 8), async (req, res) => {
       },
     }));
 
-    // ── Stage 1: Qwen analyzes the product and generates 5 tailored studio concepts ──
-    // First 3 concepts are always fixed; last 5 come from Qwen
-    let concepts: Array<{ key: string; label: string; prompt: string }> = [];
-
-    // Build OpenRouter image_url message parts from uploaded files
-    const qwenImageParts = files.slice(0, 4).map((f) => ({
-      type: "image_url" as const,
-      image_url: {
-        url: `data:${f.mimetype || "image/jpeg"};base64,${f.buffer.toString("base64")}`,
-      },
-    }));
-
-    if (!openrouter) {
-      req.log.warn("OpenRouter integration is not configured — using fallback concepts");
-      throw new Error("OpenRouter integration is not configured");
-    }
-
-    try {
-      const qwenRes = await openrouter.chat.completions.create({
-        model: "qwen/qwen-vl-max",
-        max_tokens: 8192,
-        messages: [
-          {
-            role: "user",
-            content: [
-              ...qwenImageParts,
-              { type: "text" as const, text: QWEN_ANALYSIS_PROMPT },
-            ],
-          },
-        ],
-      });
-
-      const raw = qwenRes.choices[0]?.message?.content ?? "[]";
-      const clean = raw.replace(/```json|```/g, "").trim();
-      const parsed: unknown = JSON.parse(clean);
-
-      if (
-        Array.isArray(parsed) &&
-        parsed.length === 5 &&
-        parsed.every(
-          (c): c is { label: string; prompt: string } => {
-            if (typeof c !== "object" || c === null) return false;
-            const item = c as Record<string, unknown>;
-            return (
-              typeof item.prompt === "string" && (item.prompt as string).trim().length > 0 &&
-              typeof item.label === "string" && (item.label as string).trim().length > 0
-            );
-          }
-        )
-      ) {
-        // Prepend the 3 fixed concepts, then the 5 Qwen-generated ones
-        const qwenConcepts = parsed.map((c, i) => ({
-          key: EXPECTED_KEYS[3 + i],
-          label: (c.label as string).trim() || EXPECTED_LABELS[3 + i],
-          prompt: (c.prompt as string).trim(),
-        }));
-        concepts = [
-          { key: "concept-1", label: "ستوديو مع الكرتون", prompt: FIXED_CONCEPT_1_PROMPT },
-          { key: "concept-2", label: "تجميع المنتج",       prompt: FIXED_CONCEPT_2_PROMPT },
-          { key: "concept-3", label: "مفتوح ومغلق",        prompt: FIXED_CONCEPT_3_PROMPT },
-          ...qwenConcepts,
-        ];
-      } else {
-        req.log.warn({ parsed }, "Qwen returned unexpected format, using fallback");
-        concepts = FALLBACK_CONCEPTS;
-      }
-    } catch (err) {
-      req.log.warn({ err }, "Qwen Stage 1 failed, using fallback concepts");
-      concepts = FALLBACK_CONCEPTS;
-    }
+    // ── All 8 concepts use Nano Banana 2 (gemini-3.1-flash-image-preview) ──
+    const concepts = FALLBACK_CONCEPTS;
 
     // ── Stage 2: Gemini generates one image per concept ──────────────────────
     const results = await Promise.allSettled(
