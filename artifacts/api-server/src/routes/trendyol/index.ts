@@ -495,39 +495,19 @@ function isInlineDataPart(p: unknown): p is GeminiInlineDataPart {
 }
 
 // ── 3 Fixed concept prompts (used as-is for concepts 1–3) ────────────────────
-const FIXED_CONCEPT_1_PROMPT = `Create a premium studio product photo for keeping the exact original product shape, packaging, branding, label text, cap design, proportions, and color identity unchanged. Show the product standing upright next to its retail box on a clean pure white background, with soft high-end studio lighting, minimal shadows, luxury beauty-brand aesthetic, sharp focus, realistic material texture, elegant composition, commercial ecommerce style, centered layout, front-facing angle. Include a neat color swatch of the product formula in the foreground that matches the actual product shade. Make the image look refined, feminine, modern, and premium, with accurate packaging details, crisp typography, and realistic reflections. Do not redesign, do not replace the logo, do not change the label text, do not alter the container shape, do not add extra props, do not change the product color. Ultra realistic, high resolution, catalog photography, luxury cosmetic campaign style.`;
+// ── 8 Nano Banana e-commerce photography templates (adapted for reference-image generation) ──
 
-const FIXED_CONCEPT_2_PROMPT = `Create a high-end studio product photograph using the attached reference image. Keep the product exactly the same in design, dimensions, color, material, branding, and all visible details.
+const FIXED_CONCEPT_1_PROMPT = `Use the reference image as the exact product identity source. Preserve the product exactly as shown — same shape, dimensions, color, material, finish, branding, label layout, typography, and all visible details. Do not redesign, restyle, reshape, or alter the product in any way.
 
-Place the product on a pure white background with soft diffused studio lighting, subtle realistic shadows, clean reflections, and sharp commercial detail. Build the composition according to the product category while keeping the same premium visual style:
-- beauty or makeup product: show closed, open, and applicator details
-- skincare or bottle product: show bottle, cap, and box if available
-- boxed retail item: show product with packaging in a clean arrangement
-- general product: show 2 to 4 elegant placements of the same item from realistic positions without changing the product
+Create an ultra-realistic studio photograph of this exact product on a pure white seamless background. Centered composition, product fills 85-90% of frame. Shot with 85mm prime lens, f/8 sharpness, ISO 100. Softbox high-key lighting with gentle contact shadow under product. Natural accurate colors, no props, no text, no logos, no watermark. Square 1:1 composition, commercial product photography. The reference image is the source of truth for product identity.`;
 
-The result should look like a luxury e-commerce hero image, minimal, polished, realistic, and suitable for online stores. Keep the frame clean and balanced with no unnecessary objects.`;
+const FIXED_CONCEPT_2_PROMPT = `Use the reference image as the exact product identity source. Preserve the product exactly as shown — same shape, dimensions, color, material, finish, branding, label layout, typography, and all visible details. Do not redesign, restyle, reshape, or alter the product in any way.
 
-const FIXED_CONCEPT_3_PROMPT = `Use the reference image as the exact product identity source.
+Create a professional product photograph of this exact product at a three-quarter view, 45-degree angle from slightly above. Seamless light gray gradient background (#f0f0f0 to #ffffff). Studio softbox lighting from upper left with subtle fill light from right. f/5.6 aperture for slight depth of field. Sharp focus on product front, gentle bokeh on rear edge. Natural material textures preserved, no artificial smoothing. Commercial e-commerce photography style. The reference image is the source of truth for product identity.`;
 
-Preserve the product exactly as shown in the reference image.
-Do not redesign, restyle, reshape, simplify, or alter the product in any way.
-Keep the exact shape, proportions, dimensions, color, material, finish, branding, label layout, typography placement, cap design, and all visible details unchanged.
+const FIXED_CONCEPT_3_PROMPT = `Use the reference image as the exact product identity source. Preserve the product exactly as shown — same shape, dimensions, color, material, finish, branding, label layout, typography, and all visible details. Do not redesign, restyle, reshape, or alter the product in any way.
 
-Create a premium clean studio product photo.
-Show the same product in both closed and opened form, just like in the reference image.
-Display one closed product standing upright, one opened product with the cap removed, and the applicator placed naturally beside it if the product includes one.
-Keep the opened version identical to the original product packaging and structure.
-Do not invent new parts or change the opening mechanism.
-
-Background: pure white or very light neutral studio background.
-Lighting: soft diffused studio lighting with subtle realistic shadows and clean reflections.
-Composition: elegant centered layout, balanced spacing, luxury cosmetic advertising style.
-Camera angle: front-facing hero shot.
-Quality: photorealistic, ultra-detailed, sharp focus, realistic materials, premium commercial e-commerce product photography.
-
-Enhance presentation quality only.
-Do not change the product itself.
-The reference image is the source of truth for the product identity.`;
+Create a lifestyle product photograph of this exact product in a modern minimalist setting. Natural window light from the left side creating soft warm shadows. Product placed on a smooth white marble surface. Surrounded by 2-3 complementary minimal props (a small potted plant and a ceramic cup). Shallow depth of field f/2.8 with product in sharp focus. Warm color temperature 5500K, cozy and inviting atmosphere. Editorial style composition with rule of thirds placement. High resolution commercial photography. The reference image is the source of truth for product identity.`;
 
 // ── Helper: Generate image via Gemini 2.5 Flash Image ────────────────────────
 async function generateImageWithGemini(
@@ -582,22 +562,24 @@ const QWEN_ANALYSIS_PROMPT = `You are an expert e-commerce product photographer 
 - Whether a retail box or outer packaging is visible
 - Any accessories, caps, applicators, or components visible
 
-Then create exactly 5 tailored premium professional studio photography prompts that best showcase THIS specific product for e-commerce listings. Each prompt must:
+Then create exactly 5 tailored premium professional studio photography prompts that best showcase THIS specific product for e-commerce listings. Base every concept on the Nano Banana 8-template system: Each prompt must:
 1. Describe the product using EXACT details from your image analysis (colors, shape, materials, visible text)
 2. Preserve 100% of the product identity — NEVER change Arabic text, logos, branding, or product colors
 3. Use professional photography terminology (lighting, lens, aperture, background)
 4. Be meaningfully different from the other 4 prompts
 5. Produce ultra-realistic, commercial-quality imagery suitable for Trendyol
 
-Choose the 5 most impactful and diverse shooting concepts suited to THIS specific product. Concepts to consider (choose what fits best, adapt freely):
-- Macro detail close-up (label, texture, cap, material)
-- Size reference with everyday object
-- Multi-angle flatlay from above
-- Gradient or dark luxury background
-- Shadow play and reflections
-- Color context shot (on a surface matching the product's color palette)
-- Dramatic side lighting
-- Any other premium studio concept that suits the product
+Choose the 5 most impactful and diverse shooting concepts suited to THIS specific product from the Nano Banana template library:
+1. White Background Main Image (pure white, centered, 85mm, f/8, product fills 85-90%)
+2. 45-Degree Angle Display (three-quarter view, light gray gradient bg, f/5.6)
+3. Lifestyle Scene (natural setting, warm light, shallow DoF f/2.8, editorial)
+4. Product Detail Close-up (macro 100mm f/4, dark gradient bg, texture-revealing)
+5. Size Reference Comparison (flat lay with credit card, f/11, clean white)
+6. Multi-Color Variant Display (30-degree angle, consistent lighting, accurate color)
+7. Product Usage Demonstration (in-use candid, golden hour, f/3.5, relatable)
+8. Combo Set / Full Family Photo (organized grid flat lay, f/11, equal spacing)
+
+Select the 5 that best fit THIS product and create detailed prompts. Every prompt must preserve the exact product identity from the reference image.
 
 CRITICAL: Do not add faces, do not invent packaging not in image, keep all compositions commercially publishable.
 
@@ -612,18 +594,28 @@ Return ONLY a valid JSON array of exactly 5 objects. No markdown, no explanation
 
 // ── Fixed keys / labels for all 8 slots ──────────────────────────────────────
 const EXPECTED_KEYS   = ["concept-1", "concept-2", "concept-3", "concept-4", "concept-5", "concept-6", "concept-7", "concept-8"] as const;
-const EXPECTED_LABELS = ["ستوديو مع الكرتون", "تجميع المنتج", "مفتوح ومغلق", "ستوديو 4", "ستوديو 5", "ستوديو 6", "ستوديو 7", "ستوديو 8"] as const;
+const EXPECTED_LABELS = ["الصورة الرئيسية", "زاوية 45 درجة", "مشهد حياة", "لقطة تفاصيل", "مقارنة الحجم", "معرض الألوان", "مشهد استخدام", "صورة المجموعة"] as const;
 
 // ── Fallback: 8 concepts used when Stage 1 fails ─────────────────────────────
 const FALLBACK_CONCEPTS = [
-  { key: "concept-1", label: "ستوديو مع الكرتون", prompt: FIXED_CONCEPT_1_PROMPT },
-  { key: "concept-2", label: "تجميع المنتج",       prompt: FIXED_CONCEPT_2_PROMPT },
-  { key: "concept-3", label: "مفتوح ومغلق",        prompt: FIXED_CONCEPT_3_PROMPT },
-  { key: "concept-4", label: "تفاصيل ماكرو",       prompt: "Extreme close-up macro product photography of the most visually striking detail area of the product — label text, texture, cap, or material surface. Shot with 100mm macro lens at f/4, single directional studio light from upper right creating texture-revealing shadows, dark gradient background (#1a1a2e to #16213e), ultra-sharp commercial photography at 8K detail level. Arabic text and branding preserved exactly." },
-  { key: "concept-5", label: "خلفية فاخرة",        prompt: "Premium product photography of the product on a rich dark charcoal background with dramatic side lighting from upper left creating depth and luxury mood, subtle reflective surface below, elegant soft shadow, ultra-sharp focus, luxury brand aesthetic, commercial e-commerce photography. Product identity, colors, and Arabic branding unchanged." },
-  { key: "concept-6", label: "مقارنة الحجم",       prompt: "Product size reference photograph of the product placed next to a standard credit card for scale comparison, both items on a clean white surface, top-down flat lay composition shot directly from above, even studio lighting with minimal shadows, f/11 maximum depth of field ensuring both items in sharp focus, neutral color temperature, clean informational style, commercial product photography. Product unchanged." },
-  { key: "concept-7", label: "فلات لاي علوي",      prompt: "Top-down overhead flatlay product photography of the product arranged with its packaging and complementary minimal elements on a clean white seamless surface, perfectly centered, even diffused studio lighting with no harsh shadows, f/11 maximum sharpness, clean minimal style, accurate colors, commercial catalog photography. All original product details and branding preserved." },
-  { key: "concept-8", label: "إضاءة درامية",       prompt: "Dramatic split-lighting studio product photography of the product, half the product illuminated by warm golden light from the right, the other half in soft shadow, on a pure black background, ultra-sharp focus on product surface details, luxury brand commercial photography style. Product shape, colors, and Arabic branding unchanged." },
+  { key: "concept-1", label: "الصورة الرئيسية",    prompt: FIXED_CONCEPT_1_PROMPT },
+  { key: "concept-2", label: "زاوية 45 درجة",       prompt: FIXED_CONCEPT_2_PROMPT },
+  { key: "concept-3", label: "مشهد حياة",          prompt: FIXED_CONCEPT_3_PROMPT },
+  { key: "concept-4", label: "لقطة تفاصيل",       prompt: `Use the reference image as the exact product identity source. Preserve the product exactly as shown — same shape, dimensions, color, material, finish, branding, label layout, typography, and all visible details. Do not redesign, restyle, reshape, or alter the product in any way.
+
+Create an extreme close-up macro product photograph of the most visually striking detail area of this exact product — label text, texture, cap, or material surface. Shot with 100mm macro lens at f/4. Single directional studio light from upper right creating texture-revealing shadows. Preserve natural grain and material texture, no plastic sheen. Dark background gradient from #1a1a2e to #16213e for contrast. Ultra-sharp commercial photography, 8K detail level. The reference image is the source of truth for product identity.` },
+  { key: "concept-5", label: "مقارنة الحجم",       prompt: `Use the reference image as the exact product identity source. Preserve the product exactly as shown — same shape, dimensions, color, material, finish, branding, label layout, typography, and all visible details. Do not redesign, restyle, reshape, or alter the product in any way.
+
+Create a product size reference photograph of this exact product placed next to a standard credit card for scale comparison. Both items on a clean white surface. Top-down flat lay composition shot directly from above. Even studio lighting with minimal shadows. f/11 for maximum depth of field ensuring both items in sharp focus. Neutral color temperature, accurate color reproduction. Clean informational style, commercial product photography. The reference image is the source of truth for product identity.` },
+  { key: "concept-6", label: "معرض الألوان",      prompt: `Use the reference image as the exact product identity source. Preserve the product exactly as shown — same shape, dimensions, color, material, finish, branding, label layout, typography, and all visible details. Do not redesign, restyle, reshape, or alter the product in any way.
+
+Create a product color variant display of this exact product in its actual color. Identical three-quarter view at 30-degree angle. On pure white background. Consistent softbox lighting setup: key light upper left, fill light right side, rim light from behind. f/8 sharpness, same exact camera position and framing. Accurate color reproduction matching real product color. Uniform white balance D65, commercial product photography. The reference image is the source of truth for product identity.` },
+  { key: "concept-7", label: "مشهد استخدام",      prompt: `Use the reference image as the exact product identity source. Preserve the product exactly as shown — same shape, dimensions, color, material, finish, branding, label layout, typography, and all visible details. Do not redesign, restyle, reshape, or alter the product in any way.
+
+Create a product in-use demonstration photograph of this exact product in a natural lifestyle setting. Product clearly visible and in focus as the main subject. Candid natural placement, not overly staged. Warm natural lighting simulating golden hour. f/3.5 aperture creating natural background separation. Authentic and relatable atmosphere. Editorial commercial photography style, high resolution output. The reference image is the source of truth for product identity.` },
+  { key: "concept-8", label: "صورة المجموعة",       prompt: `Use the reference image as the exact product identity source. Preserve the product exactly as shown — same shape, dimensions, color, material, finish, branding, label layout, typography, and all visible details. Do not redesign, restyle, reshape, or alter the product in any way.
+
+Create a product flatlay photograph showing the complete contents. All items arranged in organized layout on a clean white seamless surface. Top-down overhead perspective shot directly from above. Each item clearly separated with equal spacing. Even diffused studio lighting with no harsh shadows. f/11 maximum sharpness across all items. Clean minimal style, accurate colors. Commercial catalog photography style. The reference image is the source of truth for product identity.` },
 ];
 
 router.post("/generate-photos", upload.array("images", 8), async (req, res) => {

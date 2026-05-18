@@ -161,14 +161,14 @@ function LoadingCard({ label, conceptKey }: LoadingCardProps) {
 }
 
 const CONCEPTS = [
-  { key: "concept-1", label: "ستوديو مع الكرتون" },
-  { key: "concept-2", label: "تجميع المنتج" },
-  { key: "concept-3", label: "مفتوح ومغلق" },
-  { key: "concept-4", label: "ستوديو 4" },
-  { key: "concept-5", label: "ستوديو 5" },
-  { key: "concept-6", label: "ستوديو 6" },
-  { key: "concept-7", label: "ستوديو 7" },
-  { key: "concept-8", label: "ستوديو 8" },
+  { key: "concept-1", label: "الصورة الرئيسية" },
+  { key: "concept-2", label: "زاوية 45 درجة" },
+  { key: "concept-3", label: "مشهد حياة" },
+  { key: "concept-4", label: "لقطة تفاصيل" },
+  { key: "concept-5", label: "مقارنة الحجم" },
+  { key: "concept-6", label: "معرض الألوان" },
+  { key: "concept-7", label: "مشهد استخدام" },
+  { key: "concept-8", label: "صورة المجموعة" },
 ];
 
 interface PhotoGeneratorProps {
