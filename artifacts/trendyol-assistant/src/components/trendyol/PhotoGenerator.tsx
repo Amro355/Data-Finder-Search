@@ -162,10 +162,10 @@ function LoadingCard({ label, conceptKey }: LoadingCardProps) {
 
 const CONCEPTS = [
   { key: "concept-1", label: "الصورة الرئيسية" },
-  { key: "concept-2", label: "زاوية 45 درجة" },
+  { key: "concept-2", label: "الزاوية المكمّلة" },
   { key: "concept-3", label: "مشهد حياة" },
-  { key: "concept-4", label: "لقطة تفاصيل" },
-  { key: "concept-5", label: "مقارنة الحجم" },
+  { key: "concept-4", label: "التفاصيل القريبة" },
+  { key: "concept-5", label: "مرجع الحجم" },
   { key: "concept-6", label: "معرض الألوان" },
   { key: "concept-7", label: "مشهد استخدام" },
   { key: "concept-8", label: "صورة المجموعة" },
